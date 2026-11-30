@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-11-30)
+
+Three tabs: the Conversation, face to face, also on a phone; video calls and listening (alpha); videos and files, audio files included.
 
 - **The Conversation: a sound shared with another application**, on the end screen: next to each ▶ (what was said, its
   translation said), a button hands the sound to the share sheet of the device (a messaging application…) with the
