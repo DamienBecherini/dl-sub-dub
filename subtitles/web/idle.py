@@ -2,12 +2,14 @@
 
 Counts as activity: an action of the user (POST or PUT request, loading of the page or of data asked for by hand)
 and all the time a task or a project is working. Does not count: the regular polling by a tab left open (the projects
-and their events included), nor the health check of the New Tab page, otherwise the service would never stop.
+and their events included), nor the health check of the New Tab page, otherwise the service would never stop; nor the
+subtitles on top of the Video calls and listening tab, which wait for a listening (a listening going on keeps the
+service busy).
 """
 import re
 import time
 
-_POLLING = re.compile(r"^/api/(health|status|tasks|projects|projects|dubbing/gpu-check)(/|$)")
+_POLLING = re.compile(r"^/api/(health|status|tasks|projects|agents|dubbing/gpu-check|live)(/|$)")
 
 
 def is_activity(method: str, path: str) -> bool:

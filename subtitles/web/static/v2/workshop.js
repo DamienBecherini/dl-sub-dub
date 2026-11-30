@@ -10,7 +10,7 @@ import { ProjectQuality } from "./download.js";
 import { DubbingSettings, GpuSettings } from "./dubbing.js";
 import { InfoPanel } from "./info.js";
 import { Notices, OrderSwitch } from "./common.js";
-import { act, api, busy, duration, html, isAddress, keepInside, listOf, originOf, STAGES, T, tabKeys, Tip, update, useMenu, useStore } from "./lib.js";
+import { act, api, busy, duration, html, isAddress, isAudio, keepInside, kindOf, listOf, originOf, STAGES, T, tabKeys, Tip, update, useMenu, useStore } from "./lib.js";
 import { AddBox, LastProject, ProjectHead, VideoList } from "./select.js";
 import { actIcon, DETAILS, lackShort, lackText, LineButtons, PlayButton, playPath, roughly, roughlyLeft, workParts, workText } from "./stage.js";
 import { ProjectLanguages, ReviewQuick, SubtitleSettings } from "./subtitles.js";
@@ -289,8 +289,8 @@ function LineMenu({ p, item, openTab, alone = false }) {
     entries.push({ label: T(st("dubbing").state === "done" ? "v2.menu.dub_again" : "v2.line.run.dubbing"), help: lack ? lackShort(lack) : "",
                    disabled: !st("dubbing").runnable, go: () => run("dubbing") });
     entries.push({ sep: true });
-    entries.push({ label: T("v2.menu.play_video"), go: () => play(item.video) });
-    if (item.facts.muxed && !/\.mkv$/i.test(item.video)) entries.push({ label: T("v2.menu.play_mkv"), go: () => play(playPath(item, "dubbing")) });
+    entries.push({ label: T(isAudio(item) ? "v2.menu.play_audio" : "v2.menu.play_video"), go: () => play(item.video) });
+    if (item.facts.muxed && !/\.mkv$/i.test(item.video)) entries.push({ label: T(isAudio(item) ? "v2.menu.play_dubbed_audio" : "v2.menu.play_mkv"), go: () => play(playPath(item, "dubbing")) });
     entries.push({ label: T("v2.menu.folder"), go: folder });
   }
   const others = entries.length;
@@ -393,8 +393,9 @@ function Line({ p, item, steps, compact }) {
           ${own.length > 0 && html`
             <${OwnMark} own=${own} open=${() => show(OWN_TAB[own[0]])} />`}
           <span class="cmeta">
-            <span class=${`kind ${isAddress(item.source) ? "address" : "file"}`}>${T("v2.kind." + (isAddress(item.source) ? "address" : "file"))}</span>
+            <span class=${`kind ${kindOf(item)}`}>${T("v2.kind." + kindOf(item))}</span>
             ${item.facts.missing && html`<span class="kind missing" title=${T("v2.line.missing_title", { path: item.video })}>${T("v2.line.missing")}</span>`}
+            ${item.next_run && html`<span class="kind next-run" title=${T("v2.line.next_run_title")}>${T("v2.line.next_run")}</span>`}
             ${item.facts.duration ? html`<span class="cmeta-duration">${duration(item.facts.duration)}</span>` : ""}
           </span>
         </span>
@@ -422,8 +423,9 @@ function Line({ p, item, steps, compact }) {
                 onClick=${() => removeItem(p, item)}>×</button>
         <span class="line-sub">
           <span class="line-meta">
-            <span class=${`kind ${isAddress(item.source) ? "address" : "file"}`}>${T("v2.kind." + (isAddress(item.source) ? "address" : "file"))}</span>
+            <span class=${`kind ${kindOf(item)}`}>${T("v2.kind." + kindOf(item))}</span>
             ${item.facts.missing && html`<span class="kind missing" title=${T("v2.line.missing_title", { path: item.video })}>${T("v2.line.missing")}</span>`}
+            ${item.next_run && html`<span class="kind next-run" title=${T("v2.line.next_run_title")}>${T("v2.line.next_run")}</span>`}
             <span class="item-duration">${duration(item.facts.duration)}</span>
           </span>
           <span class="step-cells" style=${`grid-template-columns: repeat(${steps.length}, var(--cell))`}>

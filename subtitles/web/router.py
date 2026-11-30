@@ -62,6 +62,8 @@ class Request:
         self.path = url.path
         self.query = parse_qs(url.query)
         self.headers = handler.headers
+        access = getattr(getattr(handler, "server", None), "access", None)
+        self.remote = bool(access and access.remote)   # opened from another device, the Conversation tab alone (remote.py)
         self._rfile = handler.rfile
         self.length = max(0, int(handler.headers.get("Content-Length") or 0))
         self.consumed = 0

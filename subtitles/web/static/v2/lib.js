@@ -106,6 +106,11 @@ export function duration(s) {
 }
 
 export const isAddress = (s) => /^https?:\/\//.test(s);
+/* A sound without picture (a podcast, an interview): its line says "audio", and its dubbing goes next to it instead of
+   into an MKV. Said by the service (item.audio); a line still being read, before it is in the project: by its
+   extension, as the service decides it (source.AUDIO_EXTENSIONS). */
+export const isAudio = (item) => item.audio ?? (!isAddress(item.source) && /\.(m4a|opus|mp3|ogg|flac|wav)$/i.test(item.video || item.source || ""));
+export const kindOf = (item) => (isAddress(item.source) ? "address" : isAudio(item) ? "audio" : "file");
 /* The address a video comes from: its source, or for a file the one read in it or given by the user ("" unknown). */
 export const originOf = (item) => (isAddress(item.source) ? item.source : item.facts?.address || "");
 
@@ -125,7 +130,7 @@ export function itemsOf(s) {
   if (s.project) {
     return [...s.project.items.map((i) => ({
       key: i.id, source: i.source, title: i.title || (i.video || i.source).split(/[\\/]/).pop(), duration: i.facts.duration,
-      kind: isAddress(i.source) ? "address" : "file", origin: "", selected: i.selected, partial: partlyTicked(i),
+      kind: kindOf(i), origin: "", selected: i.selected, partial: partlyTicked(i),
       busy: Object.values(i.stages).some((st) => ["running", "paused"].includes(st.state)),
     })), ...s.pending];                                 // lines still being read go at the end
   }

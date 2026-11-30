@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dl-sub-dub"
-description = "Download a video or playlist from the web, or take a file or folder: self-hosted transcription, translation by a local or remote LLM, timed .srt and .vtt files, optional dubbing."
+description = "Download, subtitle, translate and dub videos and audio (a web address, a file or a folder): self-hosted transcription, translation by a local or remote LLM, timed .srt and .vtt files, optional dubbing."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
@@ -16,6 +16,8 @@ claude = ["anthropic"]
 app = ["pywebview>=5", "pywin32; sys_platform == 'win32'"]   # python -m subtitles.app: the page in a window, a shortcut
 dev = ["pytest", "ruff", "hypothesis"]
 ui = ["playwright"]             # the tests of the page in a real browser (tests/test_page_*.py), skipped without it
+live = ["soundcard>=0.4", "pywebrtc-audio>=0.2", "soxr>=0.5", "pycaw>=20240316; sys_platform == 'win32'"]   # the tab Video calls and listening: the sound of the computer, the others taken out of your microphone, their translated voice taken out of the listening of the headset (soxr), the video call lowered while it speaks (docs/video-calls.md)
+overlay = ["PySide6-Essentials>=6.8"]   # « Subtitles on top » of the tab Video calls and listening as a window one can see through (subtitles/overlay.py)
 
 [project.scripts]
 subtitles = "subtitles.__main__:main"

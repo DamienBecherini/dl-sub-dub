@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .. import cleanup, config, i18n, local_transcription
-from . import routes, service  # noqa: F401 (routes: importing it records them)
+from . import remote, routes, service, transcript_jobs  # noqa: F401 (routes: importing it records them)
 from .idle import is_activity
 from .router import Raw, Request, RequestError, Stream, not_found, resolve
 
@@ -24,10 +24,11 @@ log = logging.getLogger("subtitles.web")
 
 # Content Security Policy of every answer: only the scripts and style sheets of the service itself run (no inline code,
 # nothing from elsewhere, no eval), the page talks only to the service, a picture may come from a video site (the
-# thumbnail of an address) or be inline (the icon), no plugin, no <base>, forms only here, never in a frame. A script
+# thumbnail of an address) or be inline (the icon), a sound only from the page itself (a turn of the Conversation tab
+# heard again: a blob: it made), no plugin, no <base>, forms only here, never in a frame. A script
 # slipped into a title or a subtitle by a video site could not run, nor send anything elsewhere.
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src 'self'; "
-       "font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; media-src blob:; connect-src 'self'; "
+       "font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -62,15 +63,20 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
 
+    @property
+    def _access(self) -> remote.Access:
+        return getattr(self.server, "access", None) or remote.Access()     # a plain server (tests): this machine only
+
     def _foreign(self) -> bool:
         """Request that does not come from the page of the interface: refused before any route.
 
         Host other than 127.0.0.1 or localhost on our port: DNS rebinding (a site whose name now points to this PC).
         POST or PUT with the Origin of another site: a page open in the browser that writes to the API (CSRF); a
-        browser always sends Origin with these methods, other clients (curl, command line) do not send it."""
+        browser always sends Origin with these methods, other clients (curl, command line) do not send it.
+        Opened from another device through a proxy (remote.py), the names of [web] names count as ours too."""
         port = self.server.server_address[1]
-        ours = {f"127.0.0.1:{port}", f"localhost:{port}"}
-        if (self.headers.get("Host") or "").lower() not in ours:
+        access = self._access
+        if not access.host_ok(self.headers.get("Host"), port):
             return True
         # Sec-Fetch-Site, set by the browser itself: a request made by another site (or another port of this PC, "same-
         # site") is refused, except opening the page from a link (a navigation). A second lock after Origin.
@@ -79,15 +85,20 @@ class Handler(BaseHTTPRequestHandler):
         if site in ("cross-site", "same-site") and not navigation:
             return True
         origin = (self.headers.get("Origin") or "").lower()
-        return self.command != "GET" and bool(origin) and origin.removeprefix("http://") not in ours
+        return self.command != "GET" and bool(origin) and not access.origin_ok(origin, port)
 
     def _dispatch(self):
         url = urlparse(self.path)
         req = None
         try:
             req = Request(self, url)               # first: its body is read even when refused (an unread body resets the connection)
+            refused = self._access.client_refused(self.client_address[0], self.headers, self.command, url.path)
+            if refused:
+                raise RequestError(403, refused)
             if self._foreign():
                 raise RequestError(403, i18n.t("err.foreign_request"))
+            if not self._access.allowed_path(self.command, url.path):
+                raise not_found()
             found = resolve(self.command, url.path)
             if found is None:
                 raise not_found()
@@ -154,6 +165,7 @@ class Server(ThreadingHTTPServer):
     script or an answer (seen by the tests of the page: ERR_CONNECTION_REFUSED on its scripts)."""
     daemon_threads = True
     request_queue_size = 128
+    access = remote.Access()                   # who may connect, by which name, to which addresses (remote.py)
 
 
 def serve(port: int, idle_min: float | None = None):
@@ -161,7 +173,9 @@ def serve(port: int, idle_min: float | None = None):
         service.imposed_timeout = idle_min * 60
     service.idle.touch()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=sys.stdout)
-    server = Server(("127.0.0.1", port), Handler)
+    access = remote.access(config.load())      # a ConfigError (listening elsewhere without its safeguards) stops here
+    server = Server((access.listen, port), Handler)
+    server.access = access
     try:
         cfg = config.load()
         i18n.set_language(cfg.get("ui_language"))
@@ -173,7 +187,11 @@ def serve(port: int, idle_min: float | None = None):
             log.info(i18n.t("srv.work_purged", n=gone["files"], mb=f"{gone['bytes'] / 1e6:.1f}"))
     except (config.ConfigError, OSError, ValueError, KeyError) as e:
         log.warning(i18n.t("srv.purge_failed", error=e))
+    transcript_jobs.clean_leftovers()
     log.info(i18n.t("srv.listening", url=f"http://127.0.0.1:{port}/"))
+    if access.remote:
+        log.info(i18n.t("srv.remote", listen=access.listen, names=", ".join(sorted(access.names)) or "-",
+                        proxies=", ".join(sorted(access.proxies)) or "-"))
     threading.Thread(target=_watch_idle, args=(server,), daemon=True, name="idle").start()
     try:
         server.serve_forever()

@@ -48,7 +48,7 @@ def observe(run: ProjectRun, items: list[Item] | None = None, recheck: bool = Fa
             item.apply(Stage.SUBTITLES, E.FOUND_DONE)
         elif recheck and item.state(Stage.SUBTITLES) == S.DONE and not (item.facts.get("transcribed") and done["translated"]):
             item.apply(Stage.SUBTITLES, E.RESET)
-        mux = item.overrides["mkv"] if item.overrides.get("mkv") is not None else run.options.get("stop") != "dubbing"
+        mux = item.is_audio or (item.overrides["mkv"] if item.overrides.get("mkv") is not None else run.options.get("stop") != "dubbing")
         finished = done["muxed"] if mux else done["dubbed"]
         if item.state(Stage.DUBBING) == S.TODO and item.state(Stage.SUBTITLES) == S.DONE and finished:
             item.apply(Stage.DUBBING, E.FOUND_DONE)

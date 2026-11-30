@@ -1,0 +1,21 @@
+{
+  "output_dir": "/data/conversations",
+  "transcriptions": [
+    {"id": "home", "name": "Transcription", "url": "http://transcription:8000", "key": ""}
+  ],
+  "active_transcription": "home",
+  "translators": [
+    {"id": "claude", "type": "claude", "name": "Claude Sonnet", "model": "claude-sonnet-5-5", "effort": "low",
+     "key": "env:ANTHROPIC_API_KEY"}
+  ],
+  "active_translator": "claude",
+  "conversation": {"keep": false, "voice": false},
+  "web": {
+    "listen": "127.0.0.1",
+    "only": "conversation",
+    "names": ["conversation.your-network.ts.net"],
+    "idle_min": 0,
+    "feedback_button": false,
+    "notify_button": false
+  }
+}

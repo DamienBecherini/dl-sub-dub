@@ -25,7 +25,11 @@ The keys (a layer may hold only some of them):
   audio track) or "mux" (and an MKV with every track); the Dubbing step is ticked for the last two.
 - `mkv`: with the dubbing, an MKV with every track (True) or the dubbed track alone (False); sets `stop` ("mux" or
   "dubbing") while the Dubbing step is ticked. None: the MKV.
-- `replace`: the MKV replaces the original video.
+- `replace`: the MKV replaces the original video (never a sound).
+- `audio_output`: what a sound (an audio file) dubbed gives: "m4a" (its dubbed versions next to it, `<name>.<language>.m4a`)
+  or "mka" (one `<name>.multi.mka` with every track). A sound always goes to its final file when dubbed (`mkv` is for
+  the videos).
+- `audio_text`: a sound gets the plain text of each language too (`<name>.<language>.txt`, next to its subtitles).
 - `dub_language`: language of the dubbed voice, one of the languages translated ("" = the first one).
 - `max_height`: maximum height of a download (1080…).
 - `audio`: audio tracks of the site to download, by language (None: the site's default one, the original).
@@ -51,7 +55,8 @@ def defaults(cfg: dict) -> dict:
             "transcription": "", "translator": "", "destination": {**DEFAULT_DESTINATION, **(cfg.get("destination") or {})},
             "output_dir": cfg.get("output_dir") or "", "pause": None, "review": "", "review_engine": "", "review_auto": False,
             "spend_agreed": False, "stop": "translation", "replace": False, "mkv": None, "dub_language": "", "order": "steps",
-            "max_height": (cfg.get("youtube") or {}).get("max_height"), "redo": False, "audio": None, "site_subtitles": []}
+            "max_height": (cfg.get("youtube") or {}).get("max_height"), "redo": False, "audio": None, "site_subtitles": [],
+            "audio_output": "m4a", "audio_text": True}
 
 
 def starting(cfg: dict) -> dict:
@@ -62,14 +67,15 @@ def starting(cfg: dict) -> dict:
     chosen = {"order": "videos" if p.get("order") == "videos" else None, "pause": True if p.get("pause") is True else None,
               "review": review.mode(p.get("review")) or None, "review_engine": str(p.get("review_engine") or "") or None,
               "review_auto": True if p.get("review_auto") is True else None, "replace": True if p.get("replace") is True else None,
-              "mkv": False if p.get("mkv") is False else None}
+              "mkv": False if p.get("mkv") is False else None, "audio_output": "mka" if p.get("audio_output") == "mka" else None,
+              "audio_text": False if p.get("audio_text") is False else None}
     return {k: v for k, v in chosen.items() if v is not None}
 
 
 ITEM_KEYS = {"language", "languages", "max_height", "audio", "site_subtitles", "dub_language",   # what a video may choose for itself
-             "transcription", "translator", "mkv", "replace", "review"}      # review: "none", "names" or "full" for this video
+             "transcription", "translator", "mkv", "replace", "review", "audio_output"}      # review: "none", "names" or "full" for this video
 PROJECT_KEYS = ITEM_KEYS | {"transcription", "translator", "pause", "review", "review_engine", "review_auto", "spend_agreed", "replace",
-                            "destination", "mkv", "order"}
+                            "destination", "mkv", "order", "audio_text"}
 ORDERS = ("steps", "videos")
 
 

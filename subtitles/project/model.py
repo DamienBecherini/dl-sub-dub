@@ -128,6 +128,12 @@ class Item:
     def is_address(self) -> bool:
         return self.source.startswith(("http://", "https://"))
 
+    @property
+    def is_audio(self) -> bool:
+        """A sound without picture (see source.is_audio_file): said to the page, which names and plays it as such."""
+        from ..source import is_audio_file              # the model stays free of the tools at import
+        return bool(self.video) and is_audio_file(self.video)
+
     def ticked(self, stage: Stage) -> bool:
         """Ticked for this step (the item must be in the work at all: `selected`, the tick of the Select screen)."""
         return self.selected and self.stages[stage].selected
@@ -197,6 +203,9 @@ class Project:
     status: str = ""                               # state of the last run: running, suspended, done, cancelled…
     ran: bool = False                              # a task or a download started once, even stopped since
     launched: bool = False                         # Run pressed on the project once: paused since, it is resumed (rules)
+    # The videos of the run going on (their ids): those ticked when it was launched, and those started on their own since.
+    # A video added or ticked meanwhile waits for the next run. None: no run going on (every ticked video is in the next).
+    run_items: list[str] | None = None
 
     def __post_init__(self):
         self.stages = [s for s in STAGES if s in self.stages]          # always in the order they run
@@ -210,6 +219,26 @@ class Project:
 
     def selected(self) -> list[Item]:
         return [i for i in self.items if i.selected]
+
+    # --- the videos of the run going on (run_items) ---
+    def in_run(self, item: Item) -> bool:
+        return self.run_items is None or item.id in self.run_items
+
+    def begin_run(self, items: list[Item] | None = None):
+        """A run starts: on `items`, or on the videos ticked now."""
+        self.run_items = [i.id for i in (self.selected() if items is None else items)]
+
+    def join_run(self, item: Item):
+        """A video started on its own during a run: the run takes it to the end with the others."""
+        if self.run_items is not None and item.id not in self.run_items:
+            self.run_items.append(item.id)
+
+    def end_run(self):
+        self.run_items = None
+
+    def next_run(self) -> list[Item]:
+        """The videos ticked that wait for the next run (added or ticked while this one goes on)."""
+        return [i for i in self.selected() if not self.in_run(i)]
 
     def wants(self, stage: Stage) -> bool:
         return stage in self.stages
@@ -230,7 +259,7 @@ class Project:
     def to_dict(self) -> dict:
         return {"schema": SCHEMA, "id": self.id, "title": self.title, "folder": self.folder, "stages": list(self.stages),
                 "settings": {k: v for k, v in self.settings.items() if k not in self.SESSION_KEYS}, "created": self.created, "updated": self.updated, "status": self.status, "ran": self.ran,
-                "launched": self.launched,
+                "launched": self.launched, "run_items": self.run_items,
                 "items": [i.to_dict() for i in self.items]}
 
     RUN_KEYS = ("ran", "gpu_released", "gpu_restore", "gpu_wait", "gpu_wait_items")
@@ -244,5 +273,6 @@ class Project:
                       [Stage(s) for s in d.get("stages", [Stage.SUBTITLES]) or [] if s in Stage.__members__.values()],
                       d.get("title") or "", d.get("id") or new_id(), d.get("created") or time.time(), d.get("updated") or "",
                       d.get("status") or "", bool(d.get("ran") or old.get("ran")),
-                      bool(d["launched"]) if "launched" in d else bool(d.get("ran") or old.get("ran")))   # before: ran said it
+                      bool(d["launched"]) if "launched" in d else bool(d.get("ran") or old.get("ran")),   # before: ran said it
+                      [str(x) for x in d["run_items"]] if isinstance(d.get("run_items"), list) else None)
         return project

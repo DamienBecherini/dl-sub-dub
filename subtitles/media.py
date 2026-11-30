@@ -34,9 +34,18 @@ def _fps(rate: str | None) -> float | None:
         return None
 
 
+def _int(value) -> int | None:
+    """A number ffprobe gives as text ("44100", "128000"), or None when it is missing or "N/A"."""
+    try:
+        return int(value) or None
+    except (TypeError, ValueError):
+        return None
+
+
 def info(video: Path, run=subprocess.run) -> dict:
     """{name, path, size, duration, source (the address it was downloaded from, written by yt-dlp; "" if unknown),
-    video {width, height, codec, fps}, audio [{language, codec, channels, title, default}], subtitles [{language, codec,
+    video {width, height, codec, fps}, audio [{language, codec, channels, sample_rate (Hz), bit_rate (bit/s; None when the
+    container does not say), title, default}], subtitles [{language, codec,
     title}], sidecar [{language, name}]}."""
     video = Path(video)
     if not video.is_file():
@@ -46,7 +55,7 @@ def info(video: Path, run=subprocess.run) -> dict:
         if key in _cache:
             return _cache[key]
     r = run([source.tool("ffprobe"), "-v", "error", "-show_entries",
-             "format=duration:format_tags:stream=index,codec_type,codec_name,width,height,avg_frame_rate,channels"
+             "format=duration:format_tags:stream=index,codec_type,codec_name,width,height,avg_frame_rate,channels,sample_rate,bit_rate"
              ":stream_tags=language,title:stream_disposition=default,attached_pic", "-of", "json", str(video)],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     if r.returncode:
@@ -68,7 +77,7 @@ def info(video: Path, run=subprocess.run) -> dict:
         "video": {"width": v.get("width"), "height": v.get("height"), "codec": v.get("codec_name"),
                   "fps": _fps(v.get("avg_frame_rate"))} if v else None,
         "audio": [{"language": tag(s, "language"), "codec": s.get("codec_name"), "channels": s.get("channels"),
-                   "title": tag(s, "title"), "default": bool((s.get("disposition") or {}).get("default"))}
+                   "sample_rate": _int(s.get("sample_rate")), "bit_rate": _int(s.get("bit_rate")), "title": tag(s, "title"), "default": bool((s.get("disposition") or {}).get("default"))}
                   for s in streams if s.get("codec_type") == "audio"],
         "subtitles": [{"language": tag(s, "language"), "codec": s.get("codec_name"), "title": tag(s, "title")}
                       for s in streams if s.get("codec_type") == "subtitle"],

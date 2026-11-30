@@ -2,7 +2,7 @@
 
 # dl-sub-dub
 
-**Download a video or a playlist from the web (YouTube, Dailymotion, PeerTube, Arte…), or take a file or a whole folder, and get subtitles timed on the actual speech in the languages you want, and a dubbed version if you like. Downloading and dubbing are optional: *dl*-sub-*dub*.**
+**Understand, and be understood, in a language you do not speak: a video, someone in front of you, a video call. On your machine, with the engines you choose.**
 
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
 [![No dependencies](https://img.shields.io/badge/dependencies-standard%20library%20only-2EA043)](pyproject.toml)
@@ -19,28 +19,64 @@
 
 ---
 
+dl-sub-dub is for three things, one per tab of its page:
+
+- **Watch** a documentary, a course or a talk in a language you do not speak, or share it with a friend who does not speak it. The **[Videos and files](#videos-and-files)** tab downloads the video, subtitles it, translates it and, if you like, dubs it.
+- **Talk** with someone who does not speak your language, when travelling for instance, phone in hand. The **[Conversation](#conversation)** tab transcribes and translates each one in turn, and says the translation aloud if you like; on the computer or [on a phone](docs/phone.md).
+- **Follow a video call**, at work for instance, in another language. The **[Video calls and listening](#video-calls-and-listening)** tab subtitles and translates while people speak. *In alpha.*
+
+The name says the chain of a video: download (dl), subtitle (sub), dub (dub); the first and the last steps are optional.
+
+![The home of the page: its three tabs, Videos and files, Conversation, Video calls and listening](docs/images/en/home-dark.png)
+
 The tool runs on your machine, with the engines you choose:
 
-- **Sources**: an online video or playlist (tested with YouTube, Dailymotion, PeerTube and Arte; other [sites yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md) may work, except those that require an account), a video file or a whole folder.
-- **Transcription**: by a server that you run; we recommend [transcription-handy-like](https://github.com/DamienBecherini/transcription-handy-like).
+- **Transcription**: by a server that you run; [transcription-handy-like](https://github.com/DamienBecherini/transcription-handy-like) is recommended.
 - **Translation**: by a local LLM, the Claude API or any OpenAI-compatible API. Without a translator, only the subtitles in the spoken language are made.
-- **Output**: `.srt` and `.vtt` files next to the video, which players load on their own.
-- **Dubbing, optional**: the original voice cloned in the translated languages, all gathered in an MKV. Tried on an NVIDIA graphics card (advised) and on the processor alone, which works but about 30 times slower; an Apple Silicon Mac or an AMD card should do, without having been tried ([the detail](#dubbing)). The voice model used (OmniVoice) is under **CC BY-NC: non-commercial use only**.
-- **Four ways to use it**: [the local web page](#the-page), [the command line](#the-command-line), [an AI assistant (MCP)](#an-ai-assistant-mcp), or [the API](#the-api) for your own scripts.
-
-![The page: each video with its boxes for the steps, its state in each one, its own settings and its log](docs/images/en/workshop-dark.png)
-
-**What this repository shows:** a Python package with no runtime dependency outside the standard library (`dependencies = []` in [pyproject.toml](pyproject.toml)), which drives FFmpeg and yt-dlp as subprocesses. The transcription comes with word timestamps from a server you run, [transcription-handy-like](https://github.com/DamienBecherini/transcription-handy-like) or any OpenAI-compatible one; the translation goes through a local LLM, the Claude API, Claude Code or any OpenAI-compatible API. 628 pytest tests, in which the engines, yt-dlp and the dubbing worker are fakes and nothing goes on the network, run with a ruff lint on every push and pull request (Python 3.11 and the latest stable release); 29 of them drive the page in a real browser (Playwright), on real small videos.
+- **Voice, optional**: the translation said aloud in the Conversation and the video calls, and the dubbing of the videos. OmniVoice on a graphics card or, for the Conversation and the video calls, Pocket TTS on the processor (seven languages), without a graphics card.
 
 ## Why
 
-A course on YouTube, a series on a disk, a playlist of talks: to watch them in another language, you need the video, its words timed on the voice, a translation that keeps those timings, and files the player loads by itself. Online services do it, but they take the whole video away, bill by the minute and seldom show the cost first. By hand, it is yt-dlp, a transcription server, a translator, then drifting timings to fix.
+It started with English talks I wanted to watch with friends who don't speak English. Online services do it, but they take the whole video away, bill by the minute and seldom show the cost first. dl-sub-dub does the work on your machine, and shows the cost before anything is spent. The Conversation and the video calls came next, with the same engines.
 
-It started with English talks I wanted to watch with friends who don't speak English. The subtitles and the dubbing stay on your machine: for private use, with videos you have the right to watch, without publishing them again.
+For private use, with videos you have the right to watch, without publishing them again.
 
-dl-sub-dub chains these steps on your machine, and shows the cost before anything is spent.
+## The three tabs
+
+### Videos and files
+
+You add addresses, files or a folder. Each video has its line, with its steps (download, subtitles, dubbing), its state in each one, its own settings and its log; an interrupted project resumes where it stopped. Its steps: [The four steps](#the-four-steps); using it: [The page](#the-page).
+
+- **Sources**: an online video or playlist (tested with YouTube, Dailymotion, PeerTube and Arte; other [sites yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md) may work, except those that require an account), a video file, an audio file (a podcast, an interview) or a whole folder.
+- **Output**: `.srt` and `.vtt` files next to the video, which players load on their own; for an audio file, its plain text too (`.txt`).
+- **Dubbing, optional**: the original voice cloned in the translated languages, all gathered in an MKV (an audio file: its dubbed versions next to it, in `.m4a`). Tried on an NVIDIA graphics card (advised) and on the processor alone, which works but about 30 times slower; an Apple Silicon Mac or an AMD card should do, without having been tried ([the detail](#dubbing)). The voice model used (OmniVoice) is under **CC BY-NC: non-commercial use only**.
+- **Four ways to use it**: [the local web page](#the-page), [the command line](#the-command-line), [an AI assistant (MCP)](#an-ai-assistant-mcp), or [the API](#the-api) for your own scripts. Other programs (an agent such as [vault-watch-agent](https://github.com/DamienBecherini/vault-watch-agent)) can also [ask for the text of a video](#other-programs-the-text-of-a-video).
+
+![A project: each video with its boxes for the steps, its state in each one, its own settings and its log](docs/images/en/workshop-dark.png)
+
+### Conversation
+
+Each one holds their button while speaking. Released, the sentence is transcribed then translated: the last one in large, in the language of the one who listens, the ones before in small above it. The translation can be said aloud, with the voice of the one who spoke; the voice of the person in front of you stays a neutral one, unless they agree to theirs being cloned. Using it: [The Conversation tab](#the-conversation-tab).
+
+![A conversation: four turns, the last translation in large, a button per person](docs/images/en/conversation-light.png)
+
+**On a phone**, the Conversation tab is meant to be served alone by a machine of your home that stays on, and is installed on the home screen like an application: [the guide](docs/phone.md). A rented server (VPS) should do too: not tried.
+
+<img src="docs/images/en/conversation-phone-light.png" alt="The Conversation on a phone: the tab alone, two turns, a button per person" width="300">
+
+### Video calls and listening
+
+**In alpha**: tried on Windows only, and not yet in a real meeting with several people; expect defects.
+
+The service listens to your microphone and to the sound of the computer (the meeting application, a video player), cuts the sentences at the silences, then transcribes and translates them as they come: you on the left, the others on the right. **Subtitles on top** shows the translation of what the others say in a small window kept above the video call. Optionally, your translation is said to the others with your voice, and theirs in your headset. Using it: [The Video calls and listening tab](#the-video-calls-and-listening-tab).
+
+![A listening: your sentences on the left, the others' on the right, each with its translation](docs/images/en/live-light.png)
+
+![Subtitles on top: the window, its bar of controls shown, over a video call drawn for the screenshot](docs/images/en/live-on-top.png)
 
 ## The four steps
+
+Those of a video, in the Videos and files tab:
 
 ```mermaid
 flowchart TB
@@ -73,26 +109,33 @@ Each video can also run its steps on its own, and have its own settings (languag
 
 ## Screenshots
 
-| The project: a video of the web (what its site offers) and two files already subtitled | Settings by categories: here, what a new project starts with |
+The three tabs are [above](#the-three-tabs); here are the settings, and a project on a phone.
+
+| Settings by categories: here, what a new project starts with | The voice engines, and who does what: the dubbing, the Conversation |
 |---|---|
-| [![The page](docs/images/en/workshop-dark.png)](docs/images/en/workshop-dark.png) | [![Settings page](docs/images/en/settings-light.png)](docs/images/en/settings-light.png) |
-| **Claude Code found on the computer: proposed as a translator, on your subscription** | **The same project on a phone** |
+| [![Settings page](docs/images/en/settings-light.png)](docs/images/en/settings-light.png) | [![The voice engines](docs/images/en/settings-voice-light.png)](docs/images/en/settings-voice-light.png) |
+| **Claude Code found on the computer: proposed as a translator, on your subscription** | **A project on a phone** |
 | [![The Settings propose Claude Code](docs/images/en/settings-claude-code-dark.png)](docs/images/en/settings-claude-code-dark.png) | [<img src="docs/images/en/workshop-phone-dark.png" alt="The page on a phone: each video as a card" width="300">](docs/images/en/workshop-phone-dark.png) |
 
 The demo videos are made on the spot (Windows speech synthesis over [Unsplash photos](docs/demo/backgrounds/CREDITS.md), `docs/demo/videos_demo.py`): an English narration,
 transcribed by [transcription-handy-like](https://github.com/DamienBecherini/transcription-handy-like) and translated
 into French and Spanish by a local LLM (Qwen3.6 with llama.cpp), at no cost. The WEB line of the screenshot is a public
-YouTube video: only its information is read, nothing is downloaded.
+YouTube video: only its information is read, nothing is downloaded. The screenshots of the Conversation and of the
+video call show the real page with a dialogue written in advance: neither the transcription, nor the translation, nor
+the voice is an engine's there; the video call behind the « Subtitles on top » window is a drawing, the window is the real one.
 
 ## What you need
 
-| Piece | Needed? | What we recommend |
+| Piece | Needed? | What is recommended |
 |---|---|---|
 | Python 3.11 or later, `ffmpeg` and `ffprobe` | Yes | No other Python dependency: the service uses the standard library only. |
 | `yt-dlp` | For addresses only | For YouTube, a recent JavaScript runtime (Deno, or Node 22 or later). |
 | A transcription server | Yes | **Option 1 (recommended)**: [transcription-handy-like](https://github.com/DamienBecherini/transcription-handy-like). Three commands with Docker, no graphics card needed, and it listens on the address expected here by default.<br>**Option 2**: any other OpenAI-compatible server that returns the words with their timings ([contract](docs/reference.md#transcription-server-the-contract)). |
 | A translator | No | A local model (llama.cpp, Ollama, LM Studio…): free and private, slower. Or an API (Claude, or OpenAI-compatible): fast, paid, and the text of the subtitles goes to the provider. |
 | The dubbing | No | A Python environment of its own, and preferably an NVIDIA graphics card (about 4.3 GB of video memory for the voice model; tested on an 8 GB card). Other hardware is possible but [not all tried](#dubbing). Voice model under a non-commercial licence (CC BY-NC). |
+| The translated voice (Conversation, video calls) | No | Pocket TTS on the processor, without a graphics card (seven languages), or OmniVoice on a graphics card. The dubbing need not be installed. The model of Pocket TTS forbids cloning a voice without explicit consent. |
+| The Video calls and listening tab (in alpha) | No | SoundCard (`pip install ".[live]"`) to listen to the sound of the computer, and a headset. Depending on the use: a virtual audio cable (VB-CABLE, Windows) to say your translation to the others, Qt (`pip install ".[overlay]"`) for transparent subtitles over the video call. Tried on Windows: [the tools, step by step](docs/video-calls.md). |
+| The Conversation on a phone | No | A machine of your home that stays on (a rented server should do too: not tried), and an encrypted way to it: a container beside Tailscale (the shortest), or your own domain name, a reverse proxy and a VPN. [The guide](docs/phone.md). |
 
 What to expect, measured on the test machine:
 
@@ -112,7 +155,8 @@ They depend on the engines you connect, not on the tool:
 |---|---|---|
 | Transcription | Parakeet Ultra, the model of transcription-handy-like: 25 European languages. | Another server (Whisper…) brings others. |
 | Translation | Those your model knows: very wide with Claude or a large local model. | Quality varies with the pair of languages and the model. |
-| Dubbing | OmniVoice lists more than 600 languages on its card. | We tried French and English only. |
+| Dubbing | OmniVoice lists more than 600 languages on its card. | Only French and English were tried. |
+| Voice of the Conversation and of the video calls | Pocket TTS: seven languages (English, French, German, Spanish, Italian, Portuguese, Dutch). OmniVoice: as for the dubbing. | Without a voice for a language, the translation stays on the screen. |
 
 The page offers seven languages as boxes (French, English, German, Spanish, Italian, Portuguese, Dutch); any other is typed by its code (`pl`, `ru`…).
 
@@ -166,8 +210,9 @@ On Windows, in every command of this page, `.venv/bin/python` is written `.venv/
 2. Delete the settings folder: `%LOCALAPPDATA%\subtitles` on Windows, `~/.config/subtitles` elsewhere (settings, history, measured speeds, your lists of function words, thumbnails, the size and storage of the window of the application), and the data folder chosen in Settings if you moved it (see `location.json` in that first folder).
 3. Delete the working folder `.work` of the output folder (by default `~/Videos/subtitles`).
 4. In the folders of your projects, `dl-sub-dub.project.json` and `subtitles.glossary.json` can go. The videos, the `.srt`, the `.vtt` and the MKV are yours: nothing deletes them.
-5. If you had installed the dubbing: its Python environment, and the models downloaded into `~/.cache/huggingface/hub` (OmniVoice, about 3 GB; WavLM) and `~/.cache/torch/hub` (demucs).
+5. If you had installed the dubbing: its Python environment, and the models downloaded into `~/.cache/huggingface/hub` (OmniVoice, about 3 GB; WavLM; Pocket TTS, about 220 MB a language) and `~/.cache/torch/hub` (demucs).
 6. The transcription server is removed on its own (`docker compose down` in its folder, see its README), and a declared MCP server is removed in your assistant (`claude mcp remove dl-sub-dub`).
+7. The Conversation on a phone, if you installed it ([docs/phone.md](docs/phone.md)): on that machine, its service and its folder; in a container, `docker compose down` in `docker/`, then its `data/` folder and its Docker volumes.
 
 ### Update
 
@@ -215,9 +260,10 @@ The dubbing runs in a Python environment of its own:
 ```
 python3 -m venv ~/dl-sub-dub-dubbing/.venv
 ~/dl-sub-dub-dubbing/.venv/bin/pip install omnivoice demucs soundfile num2words
+~/dl-sub-dub-dubbing/.venv/bin/pip install pocket-tts          # optional: Pocket TTS, the voice of the Conversation tab on the processor (7 languages), alone or when the card is taken
 ```
 
-The tool chooses by itself where to compute: an NVIDIA graphics card if there is one, otherwise the chip of an Apple Silicon Mac, otherwise the processor (setting **Computing device**, in Settings › Dubbing). We could not try everything:
+The tool chooses by itself where to compute: an NVIDIA graphics card if there is one, otherwise the chip of an Apple Silicon Mac, otherwise the processor (setting **Computing device**, in Settings › Voice). Not everything could be tried:
 
 | Hardware | What to do | Status |
 |---|---|---|
@@ -227,13 +273,13 @@ The tool chooses by itself where to compute: an NVIDIA graphics card if there is
 | Apple Silicon Mac | Nothing more: PyTorch uses the Apple chip (MPS). | **Not tried.** The voice engine provides for it; the service itself was not tried on macOS either. |
 | AMD card, on Linux | Install the PyTorch build for ROCm instead of the default one, then choose "Graphics card (CUDA)". | **Not tried.** |
 | NVIDIA card, on Windows without WSL | First install PyTorch with CUDA from the PyTorch index (on Windows, `pip install torch` alone gives a build without the graphics card). | **Not tried.** |
-| AMD or Intel card, on Windows | No simple way that we know of: the processor remains. | Not tried. |
+| AMD or Intel card, on Windows | No simple way known: the processor remains. | Not tried. |
 
-**Did you try one of these, or another?** Tell us how it goes by [opening an issue](https://github.com/DamienBecherini/dl-sub-dub/issues/new?template=dubbing-hardware.md) (a free GitHub account is enough): the machine, the system, the time for a short video, the error message if any. We will update this table.
+**Did you try one of these, or another?** Tell me how it goes by [opening an issue](https://github.com/DamienBecherini/dl-sub-dub/issues/new?template=dubbing-hardware.md) (a free GitHub account is enough): the machine, the system, the time for a short video, the error message if any. I will update this table.
 
-Then, in **Settings › Dubbing**: turn it on, give the command (the Python of that environment) and the model (`k2-fsa/OmniVoice`, downloaded on the first dubbing, about 3 GB). If the environment is inside WSL, the command is `wsl -d <distribution> -- <path>/.venv/bin/python`, and you tick WSL.
+Then, in **Settings › Engines › Voice**: give the OmniVoice engine its command (the Python of that environment) and its model (`k2-fsa/OmniVoice`, downloaded on the first dubbing, about 3 GB), and choose it under **Who does what › Dubbing of the videos**. If the environment is inside WSL, the command is `wsl -d <distribution> -- <path>/.venv/bin/python`, and you tick WSL.
 
-- **Licences.** The code of [OmniVoice](https://github.com/k2-fsa/OmniVoice) is under Apache 2.0, but its pre-trained model is under **CC BY-NC: non-commercial use**. Its audio tokenizer is under the Boson Higgs Audio 2 Community License.
+- **Licences.** The code of [OmniVoice](https://github.com/k2-fsa/OmniVoice) is under Apache 2.0, but its pre-trained model is under **CC BY-NC: non-commercial use**. Its audio tokenizer is under the Boson Higgs Audio 2 Community License. Pocket TTS: its code is under MIT; its voice-cloning model under CC BY 4.0, given once its terms are accepted on Hugging Face, which forbid cloning a voice without explicit and lawful consent.
 - **Your rights.** Only clone a voice and dub content you have the right to use.
 - **A translation model on the same card.** **Check the graphics card**, in the settings of a project, measures whether both fit together; otherwise the tool frees the card before the dubbing ([details](docs/reference.md#a-translation-model-on-the-same-graphics-card)).
 
@@ -263,9 +309,35 @@ Then, in **Settings › Dubbing**: turn it on, give the command (the Python of t
   the window. A service started otherwise (by hand, at the start of the machine) is used and left running.
 - The window keeps its own storage (theme, view): choose the theme once in it. Its size and place are kept.
 
-Add videos, tick the languages, click **Run**. The rest is found on the spot: each setting has a **?** that explains it, and each state icon says what it means on hover or on a tap. Each video also has its button and its **▾** menu, to run one or several of its steps without touching the others.
+The page opens on its three tabs. **Videos and files**, the first one: add videos, tick the languages, click **Run**. The rest is found on the spot: each setting has a **?** that explains it, and each state icon says what it means on hover or on a tap. Each video also has its button and its **▾** menu, to run one or several of its steps without touching the others.
 
 **Give my opinion**, in the header and at the bottom of the page: a note out of five, an opinion, a bug or an idea, all optional. The tool sends nothing: you open a GitHub issue already filled in (public, with an account), send an e-mail (no account) or copy the text, and you see what will be sent before. Nothing of your work goes with it (no video, no project, no path); the technical information (system, Python, the kinds of the engines) only if you tick it. A security flaw is reported privately, never in a public issue. The button of the header can be hidden (Settings, Application); it stays at the bottom.
+
+### The Conversation tab
+
+Someone in front of you who speaks another language.
+
+- **Each in turn**: each one speaks while holding their button (or the space bar for you, Enter for the other person); released, the sentence is transcribed and translated.
+- **On the screen**: the last sentence in large, in the language of the one who listens, the ones before in small above it in the same thread; a button per person at the bottom (yours on the left, theirs on the right, each person in a colour); **Full screen** on a computer if you want it.
+- **The engines**: the microphone is the browser's; the transcription server and the translator are those of the settings (a paid one only with your agreement, its cost shown first).
+- **What is kept**: the conversation as a `.txt` if you want it, and its sounds too if you ask; ▶ before a name plays a turn again. At the end, a button next to each sound shares it with another application (a messaging one…), or saves it.
+- **The voice**: the translation can be said aloud, with the voice of the one who spoke, cloned from what they just said. The engines are those of Settings › Engines › Voice: OmniVoice, the engine of the dubbing, on a graphics card; Pocket TTS on the processor, in seven languages, alone or when the card cannot (the dubbing need not be installed). The voice of the person in front of you is cloned only if they agree (a box of the start screen); otherwise theirs is a neutral voice.
+
+**On a phone.** dl-sub-dub runs in two ways: on your computer, the whole page, opened by that computer only (the default); or on a machine of the home that stays on, the Conversation tab alone, opened from a phone or a tablet and installed on its home screen as an application. The second way is a setting of the machine that runs the service (`[web] only = "conversation"`), behind a reverse proxy that adds HTTPS and the sign-in, reached through a VPN; or, shorter, in a container beside Tailscale, which gives the VPN, the name and its certificate at once (an account at a third party, and no sign-in on the page). The whole installation, step by step, as it was tried on a small home server and an Android phone: [docs/phone.md](docs/phone.md).
+
+### The Video calls and listening tab
+
+A meeting, a video, a talk, subtitled and translated while it speaks. **In alpha**: tried on Windows only, and not yet in a real meeting with several people.
+
+- **Before starting**: your language and the others', and what is listened to: your microphone (what you say, translated for the others) and the sound of the computer (the output where the meeting application or the video plays); either can be left out. The service listens, not the page (SoundCard, `pip install ".[live]"`): the page can be minimised or closed without stopping anything. Both listened to: wear a headset, otherwise your microphone picks up the others from the speakers.
+- **Each sentence**: cut at the silences, transcribed, shown at once, then translated into the language of the one who listens. Measured with Parakeet on the PC and Claude Code: the sentence shown 0.4 to 0.7 s after its end, its translation finished 1.0 to 1.3 s after that end.
+- **Subtitles on top**: what the others say, translated, in a small window kept above the others, the one of the video call included; its background is transparent with Qt (`pip install ".[overlay]"`).
+- **The voices, optional**: your translation said to the others with your cloned voice, through a virtual microphone (VB-CABLE); theirs said in your headset, with a neutral voice, or with their own only if they agree.
+- **What is kept**: the text, in both languages, as a `.txt` if you want it; the sound, never.
+
+**Coming next**: your words translated laid over your webcam, through the virtual camera of OBS, for the others to read; the recording of a video call, with a « recording » light laid over it the same way; a tab of the browser as a source.
+
+The tools to install, step by step: [docs/video-calls.md](docs/video-calls.md); every detail: [the reference](docs/reference.md#video-calls-and-listening).
 
 ### The command line
 
@@ -296,7 +368,9 @@ For Claude Desktop, the same command in `claude_desktop_config.json` (`"command"
 Tools: `service_status`, `list_projects`, `project_status` (each video, the state of each step, the estimate of a paid
 translation waiting), `new_project` (addresses, files, folders, `.txt` lists; not started unless asked), `add_videos`,
 `open_project`, `run_project`, `run_video` (steps of one video one after the other), `cancel_video`,
-`approve_translation`, `pause_project`. A paid translation still stops to show its cost, and a video whose language
+`approve_translation`, `pause_project`, and `get_transcript`, `transcript_status`, `cancel_transcript` for the text of a
+video of a site without a project ([below](#other-programs-the-text-of-a-video); they need a token, given to the MCP
+server by the variable `DL_SUB_DUB_TOKEN`, a reference such as `file:<the file of the token>`). A paid translation still stops to show its cost, and a video whose language
 is doubtful waits too: the assistant is told to ask you before `approve_translation`. **Only for videos, and voices,
 you have the right to use.**
 
@@ -308,9 +382,33 @@ says what still waits. Once you have decided, the Subtitles step of the video, r
 translates the changed lines again. It reviews the transcription, in its language: it reads a translation but does not
 fix its lines.
 
+### Other programs: the text of a video
+
+An agent, an assistant or a script can ask for the text of one video of a site (YouTube, Arte, Dailymotion, Vimeo, the
+PeerTube instances you add), with the time of each line, in its spoken language: the subtitles written on the site,
+otherwise those it generates, otherwise its sound transcribed by your server. Nothing is translated, no project is made.
+The first client is [vault-watch-agent](https://github.com/DamienBecherini/vault-watch-agent), an agent that keeps an
+Obsidian guide up to date: it reads a talk to find what concerns the guide.
+
+Each program has its own token; the service shows only the file that holds it, whose reference (`file:…`) the program
+reads:
+
+```
+.venv/bin/python -m subtitles.web --token-add vault-watch-agent      # Windows: .venv/Scripts/python
+```
+
+or Settings > Other programs, which also shows the request at work (with **Stop**), the last requests, and what the
+programs may ask: the allowed sites, the longest work (60 min of estimated transcription), a quota per program (20 requests an hour, 100 a day), the
+cache of the texts. They never use your accounts (no cookies) nor your yt-dlp options, an address of your machine or
+local network is refused, and one request runs at a time: if the page is at work, a request that needs the
+transcription server ends `busy` instead of waiting, and while it transcribes a task of the page waits for its turn.
+The contract (routes, fields, states, error codes, an example) is in the
+[reference](docs/reference.md#for-other-programs-the-text-of-a-video); what it protects, in [Security](SECURITY.md#other-programs).
+**Only for videos you have the right to use.**
+
 ### The API
 
-The web page uses a local JSON API on `http://127.0.0.1:4420`, which scripts can use too. It has no authentication: it only listens on the local machine, and refuses the requests sent by other websites open in the browser (`Origin`, `Host` and `Sec-Fetch-Site` headers checked, see [Security](SECURITY.md); `curl` and scripts are accepted). Error messages follow the `X-Language` header (`en`, `fr`). Each route is a function marked `@route` in `subtitles/web/server.py`, with its body fields in its docstring.
+The web page uses a local JSON API on `http://127.0.0.1:4420`, which scripts can use too. It has no authentication: by default it only listens on the local machine (the Conversation on a phone excepted, where a proxy signs the user in: [docs/phone.md](docs/phone.md)), and refuses the requests sent by other websites open in the browser (`Origin`, `Host` and `Sec-Fetch-Site` headers checked, see [Security](SECURITY.md); `curl` and scripts are accepted). Error messages follow the `X-Language` header (`en`, `fr`). Each route is a function marked `@route` in `subtitles/web/routes/` (one file per family of addresses), with its body fields in its docstring.
 
 | Request | Purpose |
 | --- | --- |
@@ -331,6 +429,8 @@ The web page uses a local JSON API on `http://127.0.0.1:4420`, which scripts can
 | `POST /api/projects/<id>/start` `{stages?, only?}` (without `stages`: the steps ticked), `/select`, `/settings`, `/items/<item>/run` `{stage}` (or `{stages}`: one after the other), `/items/<item>/cancel` | run steps, tick, settings, one video one step (or several in a row) |
 | `GET /api/projects/<id>/items/<item>/log` | the log of the download of a video |
 | `GET /api/health` | busy or not, activity, time left ([reference](docs/reference.md#the-service)) |
+| `POST /api/transcripts` `{url, language?, fresh?}`, `GET /api/transcripts/<id>`, `POST /api/transcripts/<id>/cancel` | the text of a video for another program, with its token ([contract](docs/reference.md#for-other-programs-the-text-of-a-video)) |
+| `GET /api/agents`, `POST /api/agents/<id>/stop`, `POST /api/agents/token` `{name}`, `POST /api/agents/revoke` `{name}` | for the page: the request of a program at work, the tokens (never their value), the journal; stop a request, create or revoke a token |
 | `GET /api/about` | the version, the repository, and what « Give my opinion » may attach: system, Python, the kinds of the engines (never an address) |
 
 ```
@@ -351,7 +451,7 @@ curl -s localhost:4420/api/projects/<id>
 - **A downloaded file keeps its address.** Added later to another project, it still offers the audio tracks and the subtitles of its site (Download tab of its line), and pasting its address into that project does not download it a second time.
 - **File names.** A downloaded video is named after its title. The characters a disk refuses are replaced by yt-dlp, and a title too long for a file name is shortened.
 - **The service stops by itself** after 60 minutes without activity (it can be changed), or, started by the application, once its window is closed; running work is never interrupted.
-- **What leaves your machine.** Nothing but what you choose: the sites of the videos (yt-dlp), the audio to your transcription server if it is on another machine, the text of the subtitles to a translation API if you use one, and the download of the dubbing models. No telemetry; the service listens on `127.0.0.1` only ([Security](SECURITY.md)).
+- **What leaves your machine.** Nothing but what you choose: the sites of the videos (yt-dlp), the audio to your transcription server if it is on another machine, the text of the subtitles to a translation API if you use one, and the download of the voice models (dubbing, translated voice). No telemetry; the service listens on `127.0.0.1` only, unless you set it up for a phone ([Security](SECURITY.md)).
 - **Where your data is.** The settings in `config.json` in the user folder (`%LOCALAPPDATA%\subtitles` on Windows, `~/.config/subtitles` elsewhere, or the folder chosen in Settings > Folders); each project in a `dl-sub-dub.project.json` in its folder; the working files in `.work` of the output folder.
 
 ## Troubleshooting
@@ -370,17 +470,22 @@ curl -s localhost:4420/api/projects/<id>
 ## Limits
 
 - Sites that need an account need your cookies (a yt-dlp option).
-- The dubbing has only been tried with an NVIDIA graphics card, and on the processor alone (about 30 times slower). On an Apple Silicon Mac or an AMD card it should work, but we could not check it: [tell us](#dubbing). Its voice model does not allow commercial use.
+- The dubbing has only been tried with an NVIDIA graphics card, and on the processor alone (about 30 times slower). On an Apple Silicon Mac or an AMD card it should work, but I could not check it: [tell me](#dubbing). Its voice model does not allow commercial use.
 - The subtitles are as good as the transcription.
+- The Video calls and listening tab has only been tried on Windows, and the Conversation on a phone only with an Android phone (Chrome).
 - The page and the messages are in English and French; [adding a language](docs/reference.md#languages-of-the-interface) takes one JSON file.
 
 ## Going further
 
 - [Reference](docs/reference.md): the chain of one video step by step, the steps in detail, the command line, the service.
+- [The Conversation on a phone](docs/phone.md): the service on a home server, in a container beside Tailscale ([docker/](docker/README.md)) or behind your own proxy and VPN, the icon on the home screen.
+- [Video calls and listening: the tools to install](docs/video-calls.md).
 - [How the code fits together](docs/code.md): the architecture, its diagrams and its choices.
 - [Security](SECURITY.md) · [AGENTS.md](AGENTS.md) · [Changelog](CHANGELOG.md)
 
 ## Development
+
+**What this repository shows:** a Python package with no runtime dependency outside the standard library (`dependencies = []` in [pyproject.toml](pyproject.toml)), which drives FFmpeg and yt-dlp as subprocesses. The transcription comes with word timestamps from a server you run, [transcription-handy-like](https://github.com/DamienBecherini/transcription-handy-like) or any OpenAI-compatible one; the translation goes through a local LLM, the Claude API, Claude Code or any OpenAI-compatible API. More than 800 pytest tests, in which the engines, yt-dlp and the dubbing worker are fakes and nothing goes on the network, run with a ruff lint on every push and pull request (Python 3.11 and the latest stable release); more than 40 of them drive the page in a real browser (Playwright), on real small videos.
 
 ```
 .venv/bin/pip install -e ".[dev,claude]"

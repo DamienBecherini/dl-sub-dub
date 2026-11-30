@@ -1,7 +1,7 @@
 """The longer paths of the page, in a real browser, on the real service (fixture `studio`, see page_site.py): the AI
 review decided on the page, one go-ahead for several videos before a paid model, the dubbing up to the MKV, an address
 downloaded then subtitled, one video taken through its steps from its menu, a project found again after the service
-restarted, the settings changed."""
+restarted, the settings changed, what the settings of the Conversation and of the video calls say is kept."""
 import json
 import re
 
@@ -207,3 +207,13 @@ def test_the_settings_are_changed_on_their_page(page, studio):
     until(page, lambda: saved()["transcriptions"][0]["name"] == "Serveur du salon", "the name of the server saved")
     assert saved()["active_translator"] == "local" and [t["id"] for t in saved()["translators"]] == ["local", "claude", "none"]   # the rest kept
     assert saved()["translators"][1]["key"] == "env:ANTHROPIC_API_KEY"                  # a key stays a reference
+
+
+def test_the_settings_of_the_conversation_and_of_the_video_calls_say_what_is_kept(page, studio):
+    # its page was called « What is kept », « No sound kept » read as the setting, the help of a hidden button stayed (28/11/2026)
+    page.goto(studio.url + "/settings#conversation")
+    page.locator("#cat-conversation-title").get_by_text("Conversation", exact=True).wait_for()
+    page.get_by_text("Aucun son de conversation pour l'instant.").wait_for()
+    assert page.locator("#btn-conv-sounds-trash").is_hidden() and page.get_by_text("Les sons de toutes les conversations").is_hidden()
+    page.goto(studio.url + "/settings#live")
+    page.get_by_text("Le son d'une écoute n'est pas gardé").wait_for()

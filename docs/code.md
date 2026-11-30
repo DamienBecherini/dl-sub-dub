@@ -11,9 +11,9 @@ and resumes, and why it is built this way.**
 
 ---
 
-About 12,000 lines of Python in [`subtitles/`](../subtitles/), no dependency outside the standard library for the
-service itself (the Claude SDK and the dubbing environment are optional), a page of about 4,000 lines of JavaScript
-with no build step, and about 620 tests that run without a transcription server, a model or a network, with a ruff lint, on every push
+More than 18,000 lines of Python in [`subtitles/`](../subtitles/), no dependency outside the standard library for the
+service itself (the Claude SDK and the dubbing environment are optional), a page of more than 5,000 lines of JavaScript
+with no build step, and more than 800 tests that run without a transcription server, a model or a network, with a ruff lint, on every push
 and pull request ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
 
 > The flow works in four steps (Select → Download → Subtitles → Dubbing), on the page as on the command line
@@ -90,7 +90,7 @@ the manager.
 | `source.py` | yt-dlp (also through WSL) and ffmpeg: information, the name of the file (the title cut to what a disk accepts, `name_template`), download that can be cancelled at once or paused, audio extraction. |
 | `tracks.py` | What a site offers for a video (summary of `yt-dlp -J`: heights, audio tracks original, dubbed or dubbed by AI, subtitles), the tracks chosen for its download, and those added afterwards without downloading it again. The language code of a track comes from the site and names a file: only a plain code is accepted (`is_language`). |
 | `transcription.py`, `local_transcription.py` | Client of the transcription server (words with timestamps); a local server started on demand. |
-| `segmentation.py`, `formats.py` | Words → readable subtitles; SRT and WebVTT. |
+| `segmentation.py`, `formats.py` | Words → readable subtitles; SRT and WebVTT; the plain text of a sound (its subtitles without the times). |
 | `review.py`, `glossary.py` | AI review of proper names, validated by the user, shared by the project; which review a project asks for (`review.mode`) and which model reviews (`review.engine`: any translator). |
 | `corrections.py` | Full AI review of a video: every subtitle read in order, the lines to fix proposed (`review`), decided (`decide`) and applied to the words of the transcription in memory before the segmentation (`apply`); `corrections.json` in the working folder. The sure ones accepted without a question when the project asks for it (`accept_sure`, as `review.accept_sure` for the names), listed (`applied_alone`) and taken back (`take_back`). |
 | `translation.py`, `estimation.py` | Translation in numbered chunks (local model, Claude API, Claude Code of the machine on the user's subscription, OpenAI-compatible), and a JSON answer of a given shape from any of them (`complete(schema=…)`, `parse_json`); cost of a translation and of an AI review before spending. |
@@ -103,19 +103,29 @@ the manager.
 | `web/runs.py` | A project being run: the project plus what lives only while the service runs (state, phase, graphics card, the signal of its changes). |
 | `web/observed.py`, `web/card.py`, `web/last_project.py` | What the disk shows done, and what a file says of itself; the graphics card of a project; the last project offered at the next start. |
 | `web/server.py`, `web/router.py` | The checks of each request and its answer; the routing (`@route`, `Request`). Standard library `http.server`. |
-| `web/routes/` | The routes, one file per family of addresses: `pages.py`, `projects.py`, `videos.py` (a lone video, folders, addresses, files dropped), `system.py` (graphics card, cleaning, yt-dlp, dialog boxes, test of an engine). |
+| `web/remote.py` | The Conversation tab alone, for another device (a phone, through a proxy: docs/phone.md): the `[web]` settings `listen`, `only`, `names` and `proxies` checked at start (`access`), then asked by `server.py` at each request: which address may connect and with which signed-in user (`client_refused`), under which names (`host_ok`, `origin_ok`), for which routes (`allowed_path`). By default, this machine only and everything. |
+| `docker/` (root of the repository) | The same Conversation tab alone in a container: a Dockerfile and two compose files, beside Tailscale or behind a proxy of one's own. No code of the service. |
+| `web/routes/` | The routes, one file per family of addresses: `pages.py`, `projects.py`, `videos.py` (a lone video, folders, addresses, files dropped), `system.py` (graphics card, cleaning, yt-dlp, dialog boxes, test of an engine); `conversation.py`, `live.py` and `transcripts.py`: see their rows. |
 | `web/service.py`, `web/desktop.py` | What the routes share (`manager`, the playlist download, the folder inventory, health); the dialog boxes and the opening of a file on the machine. |
-| `app.py`, `icons/` | The application: the page in a window (pywebview), the service started without a console and stopped when the window closes and its work is done, one window at a time, the shortcut (Windows Start menu, Linux menu entry). |
+| `app.py`, `icons/` | The application: the page in a window (pywebview), the service started without a console and stopped when the window closes and its work is done, one window at a time, the shortcut (Windows Start menu, Linux menu entry); the size and place of a window kept (also the subtitles', overlay.py). |
+| `transcripts/` | The text of a video for other programs (contract in the [reference](reference.md#for-other-programs-the-text-of-a-video)): the stable codes of the contract (`errors.py`), the addresses accepted (`addresses.py`: allowed sites, PeerTube rewritten, names resolved and refused when not public), one named token per client (`tokens.py`: the value in a file, the SHA-256 kept), the cache, the journal and the quota counted from it (`store.py`), the subtitles of a site read and given once (`lines.py`), yt-dlp without the user's accounts nor options (`site.py`). No service: tested alone. |
+| `voices.py` | The voice engines (Settings › Engines › Voice): the list, who does what (the dubbing, the Conversation and its fallback), drawn from the `[dubbing]` table until the list is saved, then that table filled from the engine of the dubbing (at each load of the settings). |
+| `web/voice.py`, `voice_worker.py` | The translated voice of a conversation: `voice_worker.py` started in the environment of each voice engine of the Conversation (the first, then its fallback, `voices.chain`; the engines of one environment share one program) and kept for the whole conversation (OmniVoice on the card, Pocket TTS on the processor, alone or when the first cannot), one sentence at a time, each voice's print kept. |
+| `web/conversation.py`, `web/routes/conversation.py`, `web/static/v2/conversation.js`, `modes.js` | The Conversation tab: one conversation at a time, each turn (the sound recorded by the page) converted, transcribed, translated with the turns before, written into its .txt; it ends by itself after `[conversation] idle_end_min` without a turn, or when its page is closed; its kept text is then handed to a command (`hand_to`), and the temporary folder of its translated voice is removed two minutes after the end (`WORK_KEPT_S`); its routes; its page, and the tabs of the page (Videos and files, Conversation, Video calls and listening). |
+| `live_audio.py`, `live_translation.py`, `web/live.py`, `web/live_voice.py`, `web/routes/live.py`, `web/static/v2/live.js`, `web/live_window.py`, `overlay.py`, `web/static/v2/live-subtitles*`, `web/static/v2/settings-live.js`, `live_mic.py`, `live_duck.py`, `process_loopback.py` | The Video calls and listening tab: the sound of a microphone and of an output of the computer (SoundCard, optional), the others' sound taken out of the microphone (the echo cancellation of WebRTC, pywebrtc-audio, optional), cut into sentences at the silences; the translation of each sentence, with Claude Code a `claude` kept open per direction and its relief; one listening at a time, each source transcribed then translated in order, its .txt; the translated voices (`web/live_voice.py`): yours said with your voice cloned into the virtual cable, made the default microphone of Windows meanwhile (`live_mic.py`); theirs said into your headset while the video call is lowered (`live_duck.py`, Windows) and left out of what is listened to (`process_loopback.py`: the sound of the computer without this program's, Windows); its routes and events; its page, and its subtitles in a small window kept on top: the view (live-subtitles-view.js: the page of its own, the picture-in-picture window drawn by live.js, the preview of the Settings), its settings and the window program the service starts (web/live_window.py; overlay.py: drawn by Qt, no frame, seen through; its Animator says what each sentence shows at a time). A trial listening (the service started with `DL_SUB_DUB_LIVE_RECORD=<folder>`, the page says it) keeps there the sound of each source as received, its blocks (level, noise, threshold) and what became of each sentence, to check the cutting against what was really said. |
+| `web/transcript_jobs.py`, `web/routes/transcripts.py`, `web/static/v2/agents.js` | The requests of other programs: their states, their work in a thread of their own, the turn they share with the queue (`TaskQueue.hold`, `release`), their stop; their routes (token, contract) and those of the page (`/api/agents`), drawn by `agents.js`: the band while a request works, and Settings › Other programs. |
 | `mcp_server.py` | MCP server (stdio, JSON-RPC by hand, standard library): tools over the API for an AI assistant (`TOOLS`, `project_brief`), among them its own review of a video (`get_subtitles`, `propose_corrections`: `corrections.propose`, the same guards as a model's answer). |
 | `cancellation.py` | The cancellation: a token that is asked (`cancelled()`, between two pieces of work) and that what waits for a program or a connection listens to (yt-dlp, the dubbing program, the transcription request), told the moment Stop is asked. |
 | `config.py`, `i18n.py`, `states.py`, `steps.py` | Settings in layers, messages in English and French, states as `StrEnum`, steps found done on the disk. |
-| `media.py`, `folder.py` | What a video file holds (ffprobe: picture, audio and subtitle tracks, the address it came from) and its thumbnail; the videos of a folder. |
+| `media.py`, `folder.py` | What a video or audio file holds (ffprobe: picture, audio tracks with their rate, subtitle tracks, the address it came from) and its thumbnail; the videos and sounds of a folder. |
 | `gpu.py` | The graphics card shared by a local translation model and the dubbing: together or one at a time, and the check that measures it. |
 | `space.py`, `cleanup.py` | Free space checked before a download or an MKV; the working folder cleaned. |
 | `ytdlp.py` | The age of yt-dlp and its update on request. |
 | `language.py`, `function_words/` | Language codes and names; the language of a transcription found from its function words (one list a language, a file each; the user's own in the folder `function_words` of the settings folder), whether a transcription looks like its language at all (`doubt`), the question asked to a model, and `python -m subtitles.language` to measure a text against the lists. |
 | `data_location.py` | The folder of the user's data (settings, history, speeds, last project, lists of function words) moved to a place of their choice: copied, checked, then deleted; `location.json` names it. |
 | `web/dlprogress.py`, `web/playlist.py`, `web/idle.py` | The lines of yt-dlp turned into progress; a whole playlist downloaded; the stop after an hour without activity, or once the window of the application closes (`leave`). |
+| `web/__main__.py`, `web/single.py` | `python -m subtitles.web` (port, `--open`, `--idle`, the tokens of the other programs: `--token-add`, `--token-remove`, `--tokens`); one service at a time on a folder of data: `service.lock`, a second service refuses to start and names the first. |
+| `web/timing.py` | The time left of a piece of work: the speed observed for each pass (preparation, translation, dubbing), remembered from one session to the next (`speeds.json`), otherwise the one of the configuration. |
 
 ## The project model
 
@@ -452,10 +462,11 @@ decorator, a `Request` with JSON helpers, a check of the `Host` header on every 
 refused); the details are in [SECURITY.md](../SECURITY.md). *Why no
 framework?* The service is installed by people who are not developers, sometimes by an AI agent: no dependency means
 nothing to break on install, and the API reads route by route: a file per family of addresses in
-[`web/routes/`](../subtitles/web/routes/) (pages, projects, videos, system), what they share in `web/service.py`. It listens on `127.0.0.1` only and stops
-by itself after an hour without activity.
+[`web/routes/`](../subtitles/web/routes/) (pages, projects, videos, system, conversation, live, transcripts), what they share in `web/service.py`. By default it
+listens on `127.0.0.1` only and stops by itself after an hour without activity (`[web] idle_min`); `[web] listen` with
+`only = "conversation"` opens the Conversation tab alone to a proxy ([`web/remote.py`](../subtitles/web/remote.py)).
 
-Two pages:
+The pages:
 
 - **The page** (`/`, [`web/static/v2/`](../subtitles/web/static/v2/); `/v2` too, for old bookmarks): one list
   ([`workshop.js`](../subtitles/web/static/v2/workshop.js)), each video with its boxes for the steps, its Information
@@ -467,12 +478,19 @@ Two pages:
 - **Settings** (`/settings`, [`settings.html`](../subtitles/web/static/settings.html) and
   [`settings.js`](../subtitles/web/static/settings.js)): one form, in plain JavaScript, saved in one go
   (`PUT /api/config`, which refuses a plain key); the default engine of each list carries a label. Its fields are in
-  categories, as a phone's settings (New projects, Translation, Transcription, Dubbing, Downloads, Subtitle layout,
-  Folders and cleanup, Application): a list with each one's value in a line, one page each (side by side on a
+  categories, as a phone's settings (in four groups. Videos and files: New projects, Downloads, Subtitle layout,
+  Other programs; Conversation and video calls: Conversation, Video calls and listening; Engines: Transcription,
+  Translation, Voice; General: Folders and cleanup, Application): a list with each one's value in a line, one page each (side by side on a
   computer), the page in the hash of the address. New projects writes `[projects]` of the settings (order, Dubbing
   ticked, pause, review, MKV, MKV in place of the video), what a project starts with: written in it when the page
   makes it (`project/settings.py`, `starting`; the route `POST /api/projects`), so that the work does what the page
   shows.
+- **The two other tabs**, each a page of its own under the same tabs (`ModeFrame` in `modes.js`: Videos and files,
+  Conversation, Video calls and listening): [`conversation.html`](../subtitles/web/static/v2/conversation.html) with
+  `conversation.js`, which a phone can install on its home screen (`conversation.webmanifest`, two PNG icons;
+  `manifest-src 'self'` in the Content Security Policy of `server.py`) and which `/` gives when it is the only tab
+  served (`[web] only`, `routes/pages.py`); [`live.html`](../subtitles/web/static/v2/live.html) with `live.js`, its
+  subtitles also in a page of their own (`live-subtitles.html`).
 
 ```mermaid
 flowchart LR
@@ -483,6 +501,8 @@ flowchart LR
   main --> notify["notify.js<br/><i>browser notifications</i>"]
   header --> feedback["feedback.js<br/><i>Give my opinion</i>"]
   main --> ytdlp["ytdlp.js<br/><i>age, update</i>"]
+  main --> agents["agents.js<br/><i>requests of other programs</i>"]
+  main --> modes["modes.js<br/><i>the tabs</i>"]
   main --> workshop["workshop.js<br/><i>project settings, the list, its lines</i>"]
   workshop --> select["select.js<br/><i>videos, project, its place</i>"]
   workshop --> common["common.js<br/><i>steps, order, notices</i>"]
@@ -561,10 +581,11 @@ flowchart LR
   model to start again, waiting for the user) only lives while the service runs: after a restart, the card is looked
   at again, nothing is read back from a file.
 
-**The style sheets.** `style.css` (colours, buttons, cards, shared with Settings), then five files of the page, loaded
+**The style sheets.** `style.css` (colours, buttons, cards, shared with Settings), then six files of the page, loaded
 in this order: [`page.css`](../subtitles/web/static/v2/page.css) (the header, the bar of Run, the menus, the
 messages), `project.css` (the project, its settings, adding videos, pieces of form), `list.css` (the list, detailed
-and compact, the cards of a phone), `line.css` (a line unfolded: its tabs) and `dialogs.css` (the windows). They are
+and compact, the cards of a phone), `line.css` (a line unfolded: its tabs), `dialogs.css` (the windows) and `modes.css` (the tabs above the page). The other
+tabs add `conversation.css` and `live.css`; the subtitles on top have `live-subtitles.css`. They are
 written with the nesting of CSS (a rule inside another applies to what is inside it), which browsers read since 2023:
 the variants of a part for a phone or a touch screen sit inside its rule, next to what they change. No preprocessor:
 nothing to build, as for the scripts.
@@ -617,8 +638,9 @@ so that a test that fails once in a while leaves a trace.
 **The page in a real browser.** The tests named `tests/test_page_*.py` open the page with
 [Playwright](https://playwright.dev/python/) and click as a user does: `pip install ".[ui]"`, then `pytest` as usual.
 They use the browser Playwright installed (`playwright install chromium`) or, without it, the Chrome or the Edge of
-the machine; without Playwright or without any browser they are skipped, and the rest of the suite needs neither. The
-CI runs them in a job of its own (`page`), with `PAGE_TESTS=required`: there, a missing Playwright or browser fails
+the machine; without Playwright or without any browser they are skipped, and the rest of the suite needs neither.
+`PAGE_BROWSER=firefox` runs them in the Firefox of the machine instead (through WebDriver BiDi, with a profile made
+for the tests). The CI runs them in a job of its own (`page`), with `PAGE_TESTS=required`: there, a missing Playwright or browser fails
 the tests instead of skipping them. The fixture `page` of `tests/conftest.py` gives a page of its own to
 each test, in French, and fails the test on an error of the page's code (an exception, a console error): the page is
 opened after the service of the test and closed before it stops, otherwise a request still on its way counts as one. The service

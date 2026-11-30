@@ -15,10 +15,11 @@ ORDER = [Stage.DOWNLOAD, Stage.SUBTITLES, Stage.DUBBING]     # each step needs t
 # The step a setting of a video belongs to (its tab): choosing one ticks that step for the video.
 STEP_OF_SETTING = {"max_height": Stage.DOWNLOAD, "audio": Stage.DOWNLOAD, "site_subtitles": Stage.DOWNLOAD,
                    "language": Stage.SUBTITLES, "languages": Stage.SUBTITLES, "transcription": Stage.SUBTITLES,
-                   "translator": Stage.SUBTITLES, "dub_language": Stage.DUBBING, "mkv": Stage.DUBBING, "replace": Stage.DUBBING}
+                   "translator": Stage.SUBTITLES, "dub_language": Stage.DUBBING, "mkv": Stage.DUBBING, "replace": Stage.DUBBING,
+                   "audio_output": Stage.DUBBING}
 
 LANGUAGE_KEYS = {"languages", "dub_language"}             # locked while a video is subtitled or dubbed (rules.locked)
-RECHECK_KEYS = {"dub_language", "mkv", "languages", "language"}   # changed: what the disk shows done is looked at again
+RECHECK_KEYS = {"dub_language", "mkv", "languages", "language", "audio_output"}   # changed: what the disk shows done is looked at again
 
 
 def stages_for(stop: str | None, download: bool = False) -> list[Stage]:
@@ -71,9 +72,11 @@ def normalized(changes: dict) -> dict:
         changes = {**changes, "dub_language": codes or None}
     if "pause" in changes:                     # only "also before a free translation"; "never", of older versions, is gone
         changes = {**changes, "pause": True if changes["pause"] is True else None}
-    for key in ("mkv", "replace", "spend_agreed", "review_auto"):
+    for key in ("mkv", "replace", "spend_agreed", "review_auto", "audio_text"):
         if changes.get(key) is not None:
             changes = {**changes, key: bool(changes[key])}
+    if changes.get("audio_output") is not None:
+        changes = {**changes, "audio_output": steps.audio_output(changes["audio_output"])}
     if changes.get("review") is not None:     # which AI review: none, the names, every subtitle (True: the names)
         changes = {**changes, "review": review.mode(changes["review"])}
     if changes.get("review_engine") is not None:
@@ -110,8 +113,13 @@ def languages_of(options: dict, item: Item, default: Callable[[], list[str] | No
 
 def until_of(item: Item, until):
     """Where the work of a video stops: the project's, but a video that chose its final file (an MKV or the dubbed
-    voice alone) dubs to that one."""
+    voice alone) dubs to that one, and a sound dubbed always goes to its final file (its dubbed versions next to it,
+    or its .mka): the dubbed voice alone, in the working folder, would be of no use to it."""
+    if until not in ("dubbing", "mux"):
+        return until
+    if item.is_audio:
+        return "mux"
     mine = item.overrides.get("mkv")
-    if mine is None or until not in ("dubbing", "mux"):
+    if mine is None:
         return until
     return "mux" if mine else "dubbing"

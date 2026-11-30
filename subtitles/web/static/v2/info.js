@@ -36,23 +36,27 @@ export function InfoPanel({ p, item }) {
   return html`
     <div class="details media-info">
       <div class="site">
-        ${picture && html`<img src=${`${base}/thumbnail`} alt="" loading="lazy" onError=${() => setPicture(false)} />`}
+        ${!v ? html`<span class="sound-picture" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2" /></svg></span>`
+          : picture && html`<img src=${`${base}/thumbnail`} alt="" loading="lazy" onError=${() => setPicture(false)} />`}
         <div>
           <strong>${item.title || m.name.replace(/\.[^.]+$/, "")}</strong>
-          <div class="help">${[duration(m.duration), size(m.size)].filter(Boolean).join(" · ")}</div>
+          <div class="help">${[!v && T("v2.info.sound_only"), duration(m.duration), size(m.size)].filter(Boolean).join(" · ")}</div>
           ${m.source && html`<div class="help info-source">${T("v2.info.source")} <a href=${m.source} target="_blank" rel="noopener noreferrer">${m.source}</a></div>`}
           <div class="help media-name">${T("v2.info.file")} <code>${m.path.replaceAll("\\", "/")}</code></div>
         </div>
       </div>
-      <div class="choice-group">
-        <h4>${T("v2.info.quality")}</h4>
-        <p>${quality || T("v2.info.no_picture")}</p>
-      </div>
+      ${v && html`
+        <div class="choice-group">
+          <h4>${T("v2.info.quality")}</h4>
+          <p>${quality || T("v2.info.no_picture")}</p>
+        </div>`}
       <div class="choice-group">
         <h4>${T("v2.info.audio", { n: m.audio.length })}</h4>
         ${m.audio.length
           ? html`<ul class="tracks">${m.audio.map((a) => html`
-              <li>${lang(a.language)}${[upper(a.codec), channels(a.channels), a.title, a.default ? T("v2.info.default") : ""]
+              <li>${lang(a.language)}${[upper(a.codec), a.bit_rate ? T("v2.info.kbps", { n: Math.round(a.bit_rate / 1000) }) : "",
+                a.sample_rate ? T("v2.info.khz", { n: new Intl.NumberFormat(I18N.language, { maximumFractionDigits: 1 }).format(a.sample_rate / 1000) }) : "",
+                channels(a.channels), a.title, a.default ? T("v2.info.default") : ""]
                 .filter(Boolean).map((x) => html` <span class="help">· ${x}</span>`)}</li>`)}</ul>`
           : html`<p class="help">${T("v2.info.no_audio")}</p>`}
       </div>

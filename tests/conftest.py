@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from subtitles.web import last_project
-from subtitles import i18n, language, source, tracks
+from subtitles import i18n, language, source, tracks, transcripts
 from subtitles.web import tasks, timing
 
 
@@ -26,6 +26,7 @@ def _user_files_in_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(timing, "FILE", tmp_path / "user" / "speeds.json")
     monkeypatch.setattr(timing, "_memory", None)
     monkeypatch.setattr(language, "USER_LISTS", tmp_path / "user" / "function_words")     # the lists of the tool alone
+    monkeypatch.setattr(transcripts, "ROOT", tmp_path / "user" / "transcripts")       # tokens, cache, journal
 
 
 @pytest.fixture(autouse=True)
@@ -44,7 +45,8 @@ def _browser():
     """A browser driven by Playwright, for the tests of the page: `pip install ".[ui]"`. The one Playwright installed
     (`playwright install chromium`) if there is one, otherwise the Chrome or Edge of the machine. Without Playwright
     or without any browser, these tests are skipped: the rest of the suite needs neither. PAGE_TESTS=required (the
-    CI) makes them fail instead: a job meant to run them must not pass by skipping them."""
+    CI) makes them fail instead: a job meant to run them must not pass by skipping them. PAGE_BROWSER=firefox runs
+    them in the Firefox of the machine instead (WebDriver BiDi, a profile of its own made for the tests)."""
     required = os.environ.get("PAGE_TESTS") == "required"
     if required:
         import playwright.sync_api as sync_api
@@ -52,7 +54,9 @@ def _browser():
         sync_api = pytest.importorskip("playwright.sync_api", reason='tests of the page: pip install ".[ui]"')
     with sync_api.sync_playwright() as p:
         browser = None
-        for channel in (None, "chrome", "msedge"):
+        if os.environ.get("PAGE_BROWSER") == "firefox":
+            browser = p.firefox.launch(channel="moz-firefox")
+        for channel in (None, "chrome", "msedge") if browser is None else ():
             try:
                 browser = p.chromium.launch(channel=channel)
                 break

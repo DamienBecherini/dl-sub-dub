@@ -1,5 +1,121 @@
 # Changelog
 
+## Unreleased
+
+- **The Conversation: a sound shared with another application**, on the end screen: next to each ▶ (what was said, its
+  translation said), a button hands the sound to the share sheet of the device (a messaging application…) with the
+  sentence as its text; a browser that cannot share a file saves it. The service makes an M4A of it first
+  (`POST /api/conversation/shareable`, nothing kept), which these applications play. Tried from an Android phone.
+- **README: the three tabs**, not the first one only: an introduction by what the tool is for (three uses, one a tab),
+  what the repository shows moved to « Development », the video calls said to be in alpha; the tabs from the top, a section with a screenshot for each (the
+  Conversation on a phone too), the Conversation and the video calls as their own subsections of « Use », what the
+  voice, the video calls and the phone need. Screenshots taken again (the home and its tabs, the voice engines).
+- **The Conversation on a phone: the ▶ buttons are round**: under a finger every button is given 44px of height, which
+  made them ovals; they are a little larger there, and the area around them answers too.
+- **The Conversation: the voice of the person in front of you is neutral unless they agree**, by default (`other_voice`
+  of the `[conversation]` table was « cloned », with a reminder to tell them): a box of the start screen, « they agree to
+  their voice being cloned ». A request to `POST /api/conversation` gets their voice only with `clone_other: true`.
+  Settings already saved keep what they say.
+- **The Conversation: nothing of a voice stays after it.** The sounds the translated voice works from (the recording
+  each voice is cloned from, the sentences said) stayed in their temporary folder until the next conversation: for good
+  on a service that never stops. They are now removed two minutes after the end; the turn being handled goes once
+  handled; and no recording is kept of a person said with the neutral voice.
+- **The Conversation on a phone**: a second way to run the service, on a machine of the home that stays on. With
+  `[web] only = "conversation"`, `listen`, `names` and `proxies`, it serves the Conversation tab alone (the projects,
+  the settings and the files answer 404), to a reverse proxy alone, only with the user that proxy signed in
+  (`Remote-User`) and under the names listed; HTTPS and the sign-in are the proxy's. The page installs on the home
+  screen of the phone as an application (a manifest, an icon). A conversation ends by itself when its page is closed or
+  after `idle_end_min` without a turn (15 min), and `hand_to` gives a kept conversation to a command of yours at its
+  end, then removes it from the server. Nothing changes on a computer: the default is still this machine only. The
+  installation step by step, as tried on a small home server and an Android phone (Caddy, Authelia, WireGuard,
+  Pocket TTS on the processor for the voice): docs/phone.md. **In a container** (`docker/`): a Dockerfile and two
+  compose files, the short way with Tailscale (the VPN, the name and its certificate at once: no domain name, no port
+  forwarded, no proxy) or behind a proxy of your own; everything that lasts in one folder, nothing of the user in the
+  image.
+- **Video calls and listening**, the third tab of the page: your microphone and the sound of the computer (a video call
+  application, a video) listened to by the service, each sentence cut at the silences, transcribed and shown at once, then
+  translated as it is written (about a second after its end with Claude Code: one `claude` kept open per direction, Sonnet,
+  a relief that takes over every 40 sentences or when one stops); the text kept as a .txt, never the sound. The others'
+  sound that your microphone hears again (a headset that leaks, speakers) is taken out of it by the echo cancellation
+  of WebRTC, your voice kept even over theirs. **Your voice for the others**: each of your sentences, translated, said
+  with your voice cloned into the virtual cable VB-CABLE, that the meeting app takes as its microphone (the voice
+  engines of the Conversation); on Windows the cable is made the microphone of the computer meanwhile and yours given
+  back at the end, so a meeting app left on its default microphone needs no setting. **Their voice in your headset**: each of their sentences, translated, said in your
+  language into your headset (a neutral voice, or theirs cloned if they agreed), taken out of what is listened to by
+  subtraction (each voice found in it, fitted, subtracted: their words under it kept whole, which the echo cancellation
+  did not), the video call lowered to half meanwhile (Windows, pycaw); switched on and off during the listening from the
+  page or the subtitles window, silent once it stops; said faster when behind, the engine warmed up at once; a sentence of theirs that is our voice come back (a headset's audio enhancements) dropped, never said again. Tried on Windows only (not on macOS nor Linux, where the video
+  call is not lowered); on Windows 10 version 2004 or later the default output is listened to without the service's
+  own sound (process loopback), so a headset's audio enhancements do not matter, and your microphone is given on
+  cleaned while our voice speaks. Needs SoundCard, pywebrtc-audio and soxr (`pip install ".[live]"`); the tools for a video
+  call step by step: docs/video-calls.md. **Subtitles on top**: what the others say, translated, in a small window
+  kept above the video call, opened by the service from any browser (drawn by Qt: no frame, seen through; `pip install ".[overlay]"`), each
+  sentence appearing letter by letter or as chosen, gone after 10 s, the window closed with the listening; Settings ›
+  Video calls and listening, with a preview, and its own controls. Stopping a listening asks first.
+- **A run keeps its videos**: those ticked when it is launched. A video added or ticked while it goes on was taken by
+  it (its download started within a second); it now waits for the next run, and its line says so. Run from its line, it
+  starts at once and joins the run. The videos of a run are kept with the project: a run resumed after a restart is the
+  same.
+- **Voice engines** (Settings › Engines › Voice): a list like the translators, OmniVoice (graphics card) and Pocket TTS
+  (processor), each with its command, its model or its neutral voice, and **Test** (it says a sentence); who does what:
+  the dubbing (an OmniVoice, or none: the box « Dubbing enabled » is gone), the Conversation and its fallback, which no
+  longer need the dubbing. The start screen of the Conversation chooses Automatic or one engine alone. The settings
+  written before keep working: the `[dubbing]` table gives the engines until the list is saved.
+- **One service at a time**: a second `python -m subtitles.web` on the same folder, even on another port, refuses to
+  start, names the one already there (port, pid) and ends with the code 4; the application uses the one there.
+- **The text of a video**: the graphics card full, taken by another program, ends a request with `gpu_busy` (try again
+  later; `free_mb` when the server is on this PC), no longer with a failure without a reason. Its limit is the
+  estimated work, no longer the length of the video (`max_work_min`, 60 min, Settings › Other programs): the duration
+  by the measured speed of the transcription engine, only when the sound must be transcribed (`too_long`: `work_s`,
+  `max_work_s`, `duration_s`; `max_duration_min` and `max_duration_s` are gone).
+- **Settings in groups**: Videos and files (New projects, Downloads, Subtitle layout, Other programs),
+  Conversation, Engines shared by every tab (Transcription, Translation, Voice: the category Dubbing renamed) and
+  General. **Conversation › What is kept**: the boxes ticked at the start of a conversation (the text; the sounds,
+  off by default), the sounds kept by every conversation counted, their folder opened, all of them to the recycle
+  bin in two clicks (the texts stay). The start screen of the Conversation tab takes the languages, the
+  microphone and the translator of the last conversation, and links to its settings.
+- **Conversation**, a second tab of the page: someone in front of you who speaks another language. Each one speaks
+  in turn, holding their button (or the space bar for you, Enter for the other person); released, the sentence is
+  transcribed and translated into the other's language with the turns before as context. One screen: the last
+  sentence in large, in the language of the one who listens, the ones before in small above, a button per person
+  at the bottom; **Full screen** if wanted. The microphone of the browser, the transcription server and the
+  translator of the settings (a paid one only with the agreement, its cost shown); the conversation kept as a `.txt`
+  if asked, its sounds too if asked apart (to the recycle bin from the end screen); ▶ plays a turn again. The translation said aloud, with the voice of the one who
+  spoke cloned from what they just said: OmniVoice on the graphics card (the model kept loaded for the whole
+  conversation: under a second a sentence), Pocket TTS on the processor when the card cannot; never a synthetic
+  voice of the system. The voice of the person in front of you cloned (they are told) or neutral unless they agree
+  (Settings › Conversation); its speaker before the translation while it is made
+  and said by itself, then ▶ as for every sound heard again (■ while it plays). The end screen of a conversation shows its
+  actions first, the turns under them; the Settings opened from the Conversation tab go back to it, its choices kept. Tabs on the home page: **Videos and files**, **Conversation**.
+- **Audio files** (a podcast, an interview): added alone or found in a folder (but not an audio file that belongs
+  to another one of the folder: a track next to its video, a dubbed version next to its sound). Their line says
+  **audio**, its menu **Open** and **Open the dubbed version**, its Information a waveform instead of a picture.
+  - Their plain text too, next to their subtitles (`<name>.<language>.txt`, in paragraphs): a box of the project,
+    ticked by default (`audio_text`; Settings, New projects).
+  - Dubbed: their dubbed versions next to them (`<name>.<language>.m4a`), or one `<name>.multi.mka` with every track
+    (`audio_output`, for the project, a file, or New projects); never replaced.
+- **Information**: the rate (kbit/s) and the sample rate (kHz) of each audio track, videos included.
+- **Dubbing**: the engine named by its name (« Engine: OmniVoice »), its model in the bubble; a local folder
+  showed only its last word.
+- **Command line**: `python -m subtitles` and `python -m subtitles.web --token-add` write in UTF-8, so their accents
+  survive a pipe on Windows (Git Bash showed « parl�e »).
+- **The text of a video for other programs**: an agent (the first one is
+  [vault-watch-agent](https://github.com/DamienBecherini/vault-watch-agent)), an assistant or a script asks for the text
+  of one video of a site, with the time of each line, in its spoken language: the subtitles written on the site,
+  otherwise those it generates (each line given once), otherwise its sound alone transcribed by the server of the
+  settings. Nothing is translated, no project is made. `POST /api/transcripts`, `GET /api/transcripts/<id>`,
+  `POST /api/transcripts/<id>/cancel`, contract 1 (`transcript_contract` in `/api/health`), and the MCP tools
+  `get_transcript`, `transcript_status`, `cancel_transcript`.
+  - A named token per program (`python -m subtitles.web --token-add <name>`, or Settings > Other programs): its value
+    only in a file readable by the user, read by its reference.
+  - Allowed sites only (PeerTube instances added by hand), yt-dlp without its generic extractor, never an address of the
+    machine or of the local network, never the user's cookies nor yt-dlp options; a quota per program, a limit on the
+    estimated work (see above), a time limit per step, a lower priority.
+  - One request at a time, sharing the turn of the tasks: if the page works, a request that needs the transcription
+    server ends `busy` instead of waiting; while it transcribes, a task of the page waits for its turn. Stopped at once
+    from the page (**Stop**, on a band that says which program works) or by the program; nothing left on the disk.
+  - A cache of the texts, and the journal of the requests in Settings > Other programs.
+
 ## 0.3.4 (2026-11-21)
 
 A button to give your opinion, report a bug or suggest an idea, from the page.

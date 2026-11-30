@@ -158,12 +158,13 @@ def verify(mkv: Path, info: dict, added: int):
 
 
 def to_trash(file: Path) -> bool:
-    """Sends a file to the recycle bin; False if it is not possible (the file then stays in place)."""
+    """Sends a file, or a folder with all it holds, to the recycle bin; False if it is not possible (it then stays in
+    place)."""
     file = Path(file)
     try:
         if os.name == "nt":                    # path passed through the environment: no quotes or accents to escape
-            script = ("Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile("
-                      "$env:TRASH_FILE, 'OnlyErrorDialogs', 'SendToRecycleBin')")
+            script = ("Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::"
+                      + ("DeleteDirectory" if file.is_dir() else "DeleteFile") + "($env:TRASH_FILE, 'OnlyErrorDialogs', 'SendToRecycleBin')")
             subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], env={**os.environ, "TRASH_FILE": str(file)},
                            capture_output=True, timeout=600, check=True)
         elif shutil.which("gio"):

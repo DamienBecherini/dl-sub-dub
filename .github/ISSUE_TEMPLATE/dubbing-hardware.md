@@ -13,7 +13,7 @@ labels: hardware-report
 
 **PyTorch** (output of `python -c "import torch; print(torch.__version__, torch.cuda.is_available())"` in the dubbing environment):
 
-**Device chosen** in Settings › Dubbing (Automatic, CUDA, MPS, processor), and the line the log shows ("Dubbing on …"):
+**Device chosen** in Settings › Engines › Voice, the OmniVoice engine (Automatic, CUDA, MPS, processor), and the line the log shows ("Dubbing on …"):
 
 **Result**: did it work? How long for a video of how many minutes? Any error message (the Log tab of the line)?
 

@@ -24,6 +24,7 @@ import webbrowser
 from pathlib import Path
 
 from . import config, i18n
+from .web import single as one_service
 
 TITLE = "dl-sub-dub"
 APP_ID = "dl-sub-dub.app"          # the same on the window and on the shortcut: grouped in the taskbar of Windows
@@ -73,17 +74,17 @@ def start_service(p: int) -> bool:
     return False
 
 
-def read_geometry() -> dict:
+def read_geometry(name: str = GEOMETRY, default: dict | None = None) -> dict:
     try:
-        g = json.loads((config.state_dir() / GEOMETRY).read_text(encoding="utf-8"))
+        g = json.loads((config.state_dir() / name).read_text(encoding="utf-8"))
         return {k: int(g[k]) for k in ("width", "height", "x", "y")}
     except (OSError, ValueError, KeyError, TypeError):
-        return {"width": 1200, "height": 860}
+        return dict(default or {"width": 1200, "height": 860})
 
 
-def save_geometry(w):
+def save_geometry(w, name: str = GEOMETRY):
     if w.width and w.height:
-        (config.state_dir() / GEOMETRY).write_text(json.dumps({"width": w.width, "height": w.height, "x": w.x, "y": w.y}), encoding="utf-8")
+        (config.state_dir() / name).write_text(json.dumps({"width": w.width, "height": w.height, "x": w.x, "y": w.y}), encoding="utf-8")
 
 
 class SingleInstance:
@@ -122,6 +123,9 @@ def open_window():
         single.bring_to_front()
         return
     p = port()
+    there = one_service.running()                        # a service already started on another port (--port): that one
+    if there and there.get("port") and ours(call(there["port"], "/api/health")):
+        p = there["port"]
     health = call(p, "/api/health")
     if health and not ours(health):
         return fail(i18n.t("app.port_taken", port=p))

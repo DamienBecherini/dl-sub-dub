@@ -1,0 +1,8 @@
+# The image takes the code and what pip needs to install it (docker/Dockerfile): nothing else is sent to Docker.
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!subtitles
+**/__pycache__
+**/*.pyc

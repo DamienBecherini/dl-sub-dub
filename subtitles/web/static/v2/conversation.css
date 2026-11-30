@@ -1,0 +1,170 @@
+/* The Conversation tab (v2/conversation.js): who speaks, then one screen: the turns before in bubbles, the last
+   translation in large, a button per person; full screen if wanted. */
+
+.live-done { display: grid; gap: 10px;
+  code.path { overflow-wrap: anywhere; }
+  h2 { margin: 8px 0 0; font-size: 16px; }
+  h2:first-child { margin-top: 0; }
+}
+.live-outputs { display: grid; gap: 8px;
+  label.check { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; color: var(--text); line-height: 1.6; }
+  label.check input { margin-top: 4px; }
+  label.check input { flex: none; }
+  select.inline { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--field-border); border-radius: 6px; padding: 2px 6px; margin: 0 4px; }
+  .chip { font-size: 12px; padding: 1px 8px; margin-left: 4px; }
+}
+.live-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.live-start { font-size: 16px; padding: 10px 22px; }
+
+.live-status { display: grid; gap: 10px; position: sticky; top: 64px; z-index: 5; }
+.live-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 14px; }
+.live-dot { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--error-text); }
+.live-dot::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--error); box-shadow: 0 0 0 4px color-mix(in srgb, var(--error) 25%, transparent); }
+.live-time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.live-source { color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.meter { display: inline-flex; gap: 2px; align-items: flex-end; height: 16px;
+  i { width: 4px; height: 100%; border-radius: 1px; background: var(--border); }
+  i.on { background: var(--ok); }
+  i:nth-child(n+10).on { background: var(--attention); }
+}
+.danger-text { color: var(--error-text); }
+.caret { display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -2px; background: var(--accent); }
+.live-files { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+
+.conv-choice { display: grid; gap: 10px;
+  .live-outputs label.check .help { display: block; }      /* the explanation under its choice, not glued to it */
+  h2 { margin: 8px 0 0; font-size: 16px; }
+  h2:first-child { margin-top: 0; }
+}
+.conv-people { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: center;
+  @media (max-width: 760px) { grid-template-columns: minmax(0, 1fr); .conv-swap { justify-self: center; } }
+}
+.conv-person { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--border); border-radius: 10px;
+  label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+  select { font: inherit; font-size: 15px; color: var(--text); background: var(--bg); border: 1px solid var(--field-border); border-radius: 8px; padding: 6px 8px; }
+  .help { font-size: 13px; }
+}
+.conv-swap { padding: 8px; line-height: 0;
+  svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+}
+.conv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+  select { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--field-border); border-radius: 8px; padding: 6px 8px; }
+  @media (max-width: 560px) { grid-template-columns: minmax(0, 1fr); }
+}
+/* The conversation, one screen at the height of the window: a line on top, the thread (the turns before in small, the
+   last one in large, scrolling as one), the two buttons at the bottom; « full »: the same over the whole display.
+   Each person has a colour, the one of their button: yours is the accent of the palette, the other's its opposite
+   hue (a fixed rose where the browser cannot compute it). */
+.conv-stage, .conv-done-thread { --me: var(--accent); --other: #b4507a;     /* the two people's colours: the turns and the end */
+  .me { --who: var(--me); }
+  .other { --who: var(--other); }
+}
+.conv-stage { display: flex; flex-direction: column; gap: 12px; height: max(440px, calc(100dvh - 250px));
+  > * { flex: none; min-width: 0; }
+  .conv-top { gap: 6px 12px; }
+  .conv-top button { font-size: 14px; padding: 6px 12px; }
+  &.full { position: fixed; inset: 0; z-index: 50; box-sizing: border-box; height: auto; padding: 20px 28px; border: 0; border-radius: 0; overflow: hidden; }
+  &.full .conv-big.short { font-size: clamp(34px, 5.5vw, 76px); }
+  &.full .conv-big.medium { font-size: clamp(28px, 4vw, 54px); }
+  &.full .conv-big.long { font-size: clamp(22px, 2.8vw, 38px); }
+  @media (max-width: 560px) { height: max(420px, calc(100dvh - 190px)); .conv-full-btn { display: none; } }   /* a phone: already all its screen */
+}
+@supports (color: hsl(from red h s l)) {
+  .conv-stage, .conv-done-thread { --other: hsl(from var(--accent) calc(h + 150) max(s, 45) l); }
+}
+.conv-stage > .conv-thread { flex: 1 1 auto; min-height: 120px; overflow-y: auto; }
+.conv-thread { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 2px; overscroll-behavior: contain;
+  > :first-child { margin-top: auto; }                  /* few turns: they sit at the bottom, near the buttons */
+}
+.conv-empty { margin: 0; }
+.conv-turn { display: grid; gap: 1px; max-width: 78%; padding: 6px 12px; border-radius: 12px; background: var(--drop);
+  border: 1px solid color-mix(in srgb, var(--who) 30%, var(--border));
+  .conv-who { font-size: 11px; color: var(--muted); }
+  .conv-name { display: inline-block; margin-right: 4px; padding: 0 8px; border-radius: 999px; font-weight: 700; color: var(--card); background: var(--who); }
+  .conv-said { font-size: 13px; color: var(--muted); }
+  .conv-tr { font-size: 15px; line-height: 1.35; font-weight: 600; color: var(--text); }
+  .conv-tr.waiting { font-size: 13px; font-weight: 400; font-style: italic; color: var(--muted); }
+  &.me { align-self: flex-start; border-left: 4px solid var(--who); border-bottom-left-radius: 4px; }
+  &.other { align-self: flex-end; text-align: right; border-right: 4px solid var(--who); border-bottom-right-radius: 4px; }
+  @media (max-width: 560px) { max-width: 92%; }
+}
+/* the last turn: the whole width, in large, its translation for the one who listens */
+.conv-turn.last { max-width: none; align-self: stretch; gap: 6px; padding: 10px 14px; background: color-mix(in srgb, var(--who) 7%, var(--card));
+  .conv-who { font-size: 13px; }
+  .conv-said { font-size: 15px; }
+  .conv-big { margin: 0; font-size: clamp(24px, 2.6vw, 34px); line-height: 1.25; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+  .conv-big.medium { font-size: clamp(20px, 2vw, 27px); }
+  .conv-big.long { font-size: clamp(17px, 1.6vw, 21px); font-weight: 600; }
+  .conv-big.waiting { font-size: clamp(20px, 2.2vw, 28px); font-weight: 400; font-style: italic; color: var(--muted); }
+  .meter { height: 28px; i { width: 7px; border-radius: 2px; } i.on { background: var(--who); } }
+  &.other { justify-items: end; }
+}
+.conv-buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.conv-talk { display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-radius: 14px; border: 2px solid color-mix(in srgb, var(--who) 45%, var(--border));
+  background: var(--card); color: var(--text); text-align: left;
+  touch-action: none; user-select: none; -webkit-user-select: none;          /* held with a finger: no scrolling, no selection */
+  svg { width: 32px; height: 32px; flex: none; fill: none; stroke: var(--who); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  > span { display: grid; gap: 2px; min-width: 0; }
+  strong { font-size: 20px; }
+  > span > span { font-size: 12px; color: var(--muted); }
+  .meter { margin-left: auto; }
+  .meter i.on { background: var(--who); }
+  &.other { flex-direction: row-reverse; text-align: right; .meter { margin-left: 0; margin-right: auto; } }
+  &.on { border-color: var(--who); background: color-mix(in srgb, var(--who) 12%, var(--card)); }
+  @media (max-width: 560px) { padding: 12px; gap: 8px; strong { font-size: 16px; } .meter { display: none; } }
+}
+.live-outputs label.check.disabled { color: var(--muted); }        /* what comes next: shown, not usable yet */
+.conv-spend { padding: 8px 10px; }
+.live-outputs label.check.conv-sub { margin-left: 26px; }            /* the sounds: under the text, which they need */
+.conv-warn { display: block; margin-top: 4px; font-size: 13px; }
+.live-outputs label.check.conv-engine { display: grid; gap: 4px; max-width: 440px;       /* the voice engine: auto, or one alone */
+  select.inline { width: 100%; margin: 0; }
+}
+
+/* ▶ before the name: the turn heard again, as it was said into the microphone */
+.conv-play { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; margin-right: 6px;
+  vertical-align: middle; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--who) 55%, var(--border)); background: var(--card); color: var(--who); cursor: pointer;
+  svg { width: 12px; height: 12px; fill: currentColor; }
+  &.on { background: var(--who); color: var(--card); }
+}
+.conv-turn.last .conv-play { width: 28px; height: 28px; svg { width: 14px; height: 14px; } }
+.conv-turn.other .conv-who { display: inline-flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 0 4px; }
+
+/* the end: the actions, then the turns again under them, in small, the page scrolling; the sounds to the recycle bin */
+.conv-done-thread { padding: 12px 2px 4px; border-top: 1px solid var(--border); }
+.conv-trash { display: inline-flex; align-items: center; gap: 6px;
+  svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+}
+.conv-ok { margin: 0; color: var(--ok-text); }
+.conv-h-link { display: flex; align-items: baseline; gap: 12px; }
+.conv-settings { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--muted); }
+
+/* the translated voice before its translation: the speaker pulsing while it is made, its waves moving while it plays
+   by itself, then ▶ (■ while heard again); greyed when no voice could say it */
+.conv-big .conv-play, .conv-tr .conv-play { vertical-align: middle; margin-right: 10px; }
+.conv-big .conv-play { width: 34px; height: 34px; svg { width: 18px; height: 18px; } }
+.conv-play svg path + path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.conv-play.speaking { background: var(--who); color: var(--card);
+  svg path + path { animation: conv-pulse .9s ease-in-out infinite; }
+  svg path + path + path { animation-delay: .25s; }
+}
+.conv-voice-wait { display: inline-flex; vertical-align: middle; margin-right: 10px; color: var(--muted); animation: conv-pulse 1.2s ease-in-out infinite;
+  svg { width: 20px; height: 20px; fill: currentColor; } svg path + path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  &.off { animation: none; opacity: .35; }
+}
+@keyframes conv-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .conv-voice-wait, .conv-play.speaking svg path + path { animation: none; } }
+/* a sound handed to another application (the end screen): the same round button, its icon drawn in lines */
+.conv-play.conv-share { margin-left: -2px;
+  svg, svg path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  &.working { opacity: .5; cursor: progress; }
+  &.ready { background: var(--who); color: var(--card); }
+}
+.conv-share-help { margin: 8px 0 0; }
+/* under a finger: round all the same (style.css gives every button 44px of height there: they were ovals), a little
+   larger, and the area around them hit too */
+@media (pointer: coarse), (max-width: 760px) {
+  .conv-play, .conv-turn.last .conv-play, .conv-big .conv-play { position: relative; min-height: 0; width: 32px; height: 32px; svg { width: 15px; height: 15px; } }
+  .conv-play::before { content: ""; position: absolute; inset: -7px; }
+}

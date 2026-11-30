@@ -1,0 +1,74 @@
+/* The subtitles of a listening in a window of the browser (live-subtitles-view.js), and their preview in the Settings.
+   Subtitles are light text on a dark background, or the other way round (« colors »), the background as opaque as
+   chosen: only the window of its own can be seen through (drawn by Qt, subtitles/overlay.py, the same way), a window of
+   the browser is opaque. A halo of the background's color around the letters keeps them readable over a picture. */
+
+/* The page of the subtitles only (html.sub-page): the Settings load this sheet for their preview. */
+html.sub-page, html.sub-page body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+html.sub-page body { font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
+html.sub-page #app { height: 100%; }
+
+.sub-window { position: relative; height: 100%; }
+
+.sub { --sub-fg: #fff; --sub-said: rgba(255, 255, 255, 0.72); --sub-mine: #9fd3e6;
+       box-sizing: border-box; height: 100%; padding: 6px 14px 10px; overflow: hidden; color: var(--sub-fg);
+       font-size: var(--size, 28px); line-height: 1.25; background: rgba(var(--sub-bg), var(--sub-alpha, var(--sub-opacity, 0.75)));
+       text-shadow: 0 0 4px rgba(var(--sub-bg), 0.9), 0 1px 2px rgba(var(--sub-bg), 0.9);
+       font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
+.sub.dark { --sub-fg: #111; --sub-said: rgba(0, 0, 0, 0.62); --sub-mine: #145a73; }
+.sub-window .sub { --sub-alpha: 1; }                        /* a window of the browser: one cannot see through it */
+/* The text, as high as the window, the newest at the bottom: its top fades out (its background does not). */
+.sub-fade { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden;
+            -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 20%);
+            mask-image: linear-gradient(to bottom, transparent 0, #000 20%); }
+
+.sub-lines { list-style: none; margin: 0; padding: 0; }
+.sub-line { margin: 0.2em 0 0; overflow-wrap: anywhere; transition: opacity 0.8s ease-in; }
+.sub-line.leaving { opacity: 0; }
+.sub-orig { display: block; font-size: 0.55em; color: var(--sub-said); }
+.sub-tr { display: block; }
+.sub-line.me .sub-tr { color: var(--sub-mine); }
+.sub-who { font-size: 0.6em; opacity: 0.85; }
+.sub-wait { margin: 0; font-size: 16px; color: var(--sub-said); }
+
+/* How a translation appears: letter by letter (a thin caret while it types), word by word, the line rising, faded in. */
+.typing::after { content: ""; display: inline-block; width: 0.08em; height: 0.95em; margin-left: 0.04em; vertical-align: -0.12em;
+                 background: currentColor; opacity: 0.7; }
+.anim-words .w { display: inline-block; animation: sub-word 0.22s ease-out both; }
+.anim-rise { animation: sub-rise 0.28s ease-out both; }
+.anim-fade { animation: sub-fade 0.3s ease-out both; }
+@keyframes sub-word { from { opacity: 0; transform: translateY(0.18em); } to { opacity: 1; transform: none; } }
+@keyframes sub-rise { from { opacity: 0; transform: translateY(0.6em); } to { opacity: 1; transform: none; } }
+@keyframes sub-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .anim-words .w, .anim-rise, .anim-fade { animation: none; }
+  .sub-line { transition: none; }
+}
+
+/* Its controls, in a bar along its top, while the mouse is over it (or one of them has the keyboard's focus); the text
+   stops under it (at its right they covered the words, 28/11/2026), the newest sentences do not move. */
+.sub-tools { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; align-items: center; gap: 4px;
+             opacity: 0; transition: opacity 0.15s; }
+.sub-window:hover .sub-tools, .sub-tools:focus-within { opacity: 1; }
+.sub-window:hover .sub-fade, .sub-window:focus-within .sub-fade {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 30px, #000 calc(30px + 20%));
+  mask-image: linear-gradient(to bottom, transparent 0, transparent 30px, #000 calc(30px + 20%)); }
+.sub-tools button { font: 600 12px system-ui, "Segoe UI", sans-serif; color: #fff; background: #2a2a2a;
+                    border: 1px solid #555; border-radius: 6px; padding: 2px 7px; cursor: pointer; text-shadow: none; }
+.sub-tools button:disabled { opacity: 0.4; cursor: default; }
+.sub-tools button[aria-pressed="true"] { background: #1f4a5a; border-color: #9fd3e6; }
+.sub-tools button:focus-visible { outline: 2px solid #9fd3e6; outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .sub-tools { transition: none; } }
+
+/* The preview of the Settings: over a picture standing for a video call, to judge the background. */
+.sub-preview { height: 190px; border-radius: 10px; overflow: hidden; position: relative;
+               background: radial-gradient(circle at 32% 42%, #e6b89c 0 11%, transparent 11.5%),
+                           radial-gradient(ellipse at 32% 92%, #4f6d7a 0 26%, transparent 26.5%),
+                           radial-gradient(circle at 74% 38%, #f2d0a4 0 9%, transparent 9.5%),
+                           radial-gradient(ellipse at 74% 86%, #9b4d2e 0 22%, transparent 22.5%),
+                           linear-gradient(90deg, #cfd8dc 0 50%, #e8dccb 50%); }
+
+/* In the Settings: the preview above its settings, the background's slider with its value. */
+.cfg-live-preview { max-width: 640px; margin: 6px 0 14px; }
+.cfg-range { display: flex; align-items: center; gap: 8px; }
+.cfg-range input { flex: 1; min-width: 0; }

@@ -293,8 +293,10 @@ def item_view(ctx: Context, project: Project, item: Item) -> dict:
             applies=applies(item, stage), lacks=lack, blocking=bool(lack) and lack not in COMES_WITH_THE_STEP_BEFORE,
             left=left(item, stage), ready=ready(ctx, item, stage), actions=actions(ctx, item, stage),
             runnable=can_run(ctx, item, stage) and item.state(stage) != S.PAUSED)
-    return {**d, "current": current(project, item), "log_step": log_step(item), "busy": busy(item), "locked": locked([item]),
-            "spoken": spoken(ctx, item), "dub_targets": dub_targets(ctx, item), "chains": chains(ctx, item)}
+    return {**d, "audio": item.is_audio,          # a sound without picture: named, opened and dubbed as such
+            "current": current(project, item), "log_step": log_step(item), "busy": busy(item), "locked": locked([item]),
+            "spoken": spoken(ctx, item), "dub_targets": dub_targets(ctx, item), "chains": chains(ctx, item),
+            "next_run": item.selected and not project.in_run(item)}      # added or ticked during a run: waits for the next
 
 
 def project_view(ctx: Context, project: Project) -> dict:

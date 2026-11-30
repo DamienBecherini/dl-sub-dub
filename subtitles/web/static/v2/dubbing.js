@@ -1,10 +1,13 @@
 /* The Dubbing screen: the engine of the settings (or what is missing to use it), the dubbed language, an MKV with
-   every track or the dubbed track alone, the MKV in place of the original video; for each video, its own dubbed
-   language and what was made. The dubbing takes the graphics card, one video at a time, after the subtitles of the
-   video (a video not subtitled yet goes through its subtitles first). */
+   every track or the dubbed track alone, the MKV in place of the original video, and for the audio files their final
+   file (their dubbed versions next to them, or an .mka; never replaced); for each video, its own dubbed language and
+   what was made. The dubbing takes the graphics card, one video at a time, after the subtitles of the video (a video
+   not subtitled yet goes through its subtitles first). */
 import { useEffect, useState } from "/static/vendor/preact-htm.js";
-import { api, busy, Confirm, html, languageName, languagesOf, T, Tip, update } from "./lib.js";
+import { api, busy, Confirm, html, isAudio, languageName, languagesOf, T, Tip, update } from "./lib.js";
 import { LanguageChoice } from "./subtitles.js";
+
+const fileName = (path) => (path || "").split(/[\\/]/).pop();
 
 async function post(path, body) {
   const p = await busy("", () => api("POST", path, body));
@@ -128,11 +131,12 @@ export function DubbingSettings({ p }) {
   const skipped = (dubCodes(d.languages) || []).filter((c) => c !== origin && spokenBy(c) > 0);
   const languages = dubbable(p.subtitles.languages, spoken);
   const first = spoken ? languages[0] : "";
+  const sounds = p.items.some(isAudio);                  // the choices of the final file, by kind of file
   return html`
     <div class="screen-settings grid-settings">
       <div class="wide">
-        ${d.available
-          ? html`<p class="help" title=${d.model}>${T("v2.dub.engine", { model: d.model.split(/[\/]/).filter(Boolean).pop(), steps: d.steps ?? "?" })}${" · "}<a href="/settings">${T("v2.dub.engine_settings")}</a></p>`
+        ${d.available    /* the engine by its name; its model (a Hugging Face id or a folder) in the bubble */
+          ? html`<p class="help" title=${d.model}>${T("v2.dub.engine", { model: d.engine || fileName(d.model), steps: d.steps ?? "?" })}${" · "}<a href="/settings">${T("v2.dub.engine_settings")}</a></p>`
           : html`<p class="attention">${T(d.enabled ? "v2.dub.incomplete" : "v2.dub.not_configured")}
                    <a href="/settings">${T("v2.dub.engine_settings")}</a></p>`}
       </div>
@@ -150,7 +154,7 @@ export function DubbingSettings({ p }) {
       </div>
       <div class="wide checks">
         <label class="check">
-          <input type="checkbox" checked=${d.mkv} onChange=${(e) => set({ mkv: e.target.checked })} /> ${T("v2.dub.mkv")} <${Tip} text=${T("v2.dub.mkv_title")} />
+          <input type="checkbox" checked=${d.mkv} onChange=${(e) => set({ mkv: e.target.checked })} /> ${T(sounds ? "v2.dub.mkv_videos" : "v2.dub.mkv")} <${Tip} text=${T("v2.dub.mkv_title")} />
         </label>
         <label class="check">
           <input type="checkbox" checked=${d.replace && d.mkv} disabled=${!d.mkv}
@@ -158,8 +162,16 @@ export function DubbingSettings({ p }) {
                    if (!e.target.checked) { set({ replace: false }); return; }
                    e.target.checked = false;                // ticked only once confirmed
                    setAskReplace(true);
-                 }} /> ${T("v2.dub.replace")} <${Tip} text=${T("v2.dub.replace_title")} />
+                 }} /> ${T(sounds ? "v2.dub.replace_videos" : "v2.dub.replace")} <${Tip} text=${T("v2.dub.replace_title")} />
         </label>
+        ${sounds && html`
+          <label class="inline-field audio-output">${T("v2.dub.audio_label")}
+            <select value=${d.audio_output} onChange=${(e) => set({ audio_output: e.target.value })}>
+              <option value="m4a">${T("v2.dub.audio_m4a")}</option>
+              <option value="mka">${T("v2.dub.audio_mka")}</option>
+            </select>
+            <${Tip} text=${T("v2.dub.audio_title")} />
+          </label>`}
         ${askReplace && html`<${Confirm} title=${T("v2.dub.replace_confirm_title")} text=${T("v2.dub.replace_confirm")}
                                        yes=${T("v2.dub.replace_confirm_yes")}
                                        onYes=${() => { setAskReplace(false); set({ replace: true }); }} onNo=${() => setAskReplace(false)} />`}
@@ -189,15 +201,19 @@ export function DubbingDetails({ p, item }) {
     setChoosing(true);
     if (start.length) post(path, { dub_language: start });
   };
-  const made = item.facts.muxed ? T("v2.dub.made_mkv") : item.facts.dubbed ? T("v2.dub.made_track") : "";
-  const [askReplace, setAskReplace] = useState(false);
+  const sound = isAudio(item);
   const own = item.overrides;
+  const output = own.audio_output || p.dubbing.audio_output;              // a sound: its dubbed versions next to it, or its .mka
+  const made = sound && item.facts.muxed && item.facts.final
+    ? T(output === "mka" ? "v2.dub.made_mka" : "v2.dub.made_audio", { file: fileName(item.facts.final) })
+    : item.facts.muxed ? T("v2.dub.made_mkv") : item.facts.dubbed ? T("v2.dub.made_track") : "";
+  const [askReplace, setAskReplace] = useState(false);
   const mkv = own.mkv ?? p.dubbing.mkv;                                   // what this video will make
   const yesNo = (v) => T(v ? "v2.own.yes" : "v2.own.no");
   return html`
     <div class="details">
       <div class="dub-languages">
-        <span class="field-label">${T("v2.dub.languages_video")}</span>
+        <span class="field-label">${T(isAudio(item) ? "v2.dub.languages_audio" : "v2.dub.languages_video")}</span>
         <label class="check"><input type="checkbox" checked=${asProject} disabled=${item.locked} onChange=${(e) => makeOwn(!e.target.checked)} />
           ${T("v2.dub.languages_as_project", { v: project })}</label>
         ${item.locked && html`<p class="help">${T("v2.languages.locked_video")}</p>`}
@@ -209,6 +225,15 @@ export function DubbingDetails({ p, item }) {
           }} />
           <${AddedToSubtitles} chosen=${ownDub || []} subtitles=${item.overrides.languages || p.subtitles.languages} spoken=${spoken} />`}
       </div>
+      ${sound ? html`
+      <label class="inline-field">${T("v2.dub.final_video")}
+        <select value=${own.audio_output || ""} onChange=${(e) => post(path, { audio_output: e.target.value || null })}>
+          <option value="">${T("v2.sub.as_project", { v: T(p.dubbing.audio_output === "mka" ? "v2.dub.final_mka" : "v2.dub.final_m4a") })}</option>
+          <option value="m4a">${T("v2.dub.final_m4a")}</option>
+          <option value="mka">${T("v2.dub.final_mka")}</option>
+        </select>
+      </label>
+      <p class="help">${T("v2.dub.never_replaced")}</p>` : html`
       <label class="inline-field">${T("v2.dub.final_video")}
         <select value=${own.mkv == null ? "" : own.mkv ? "mkv" : "voice"}
                 onChange=${(e) => post(path, { mkv: e.target.value === "" ? null : e.target.value === "mkv" })}>
@@ -228,7 +253,7 @@ export function DubbingDetails({ p, item }) {
           <option value="no">${T("v2.own.no")}</option>
           <option value="yes">${T("v2.own.yes")}</option>
         </select>
-      </label>
+      </label>`}
       ${askReplace && html`<${Confirm} title=${T("v2.dub.replace_confirm_title")} text=${T("v2.dub.replace_confirm_video")}
                                      yes=${T("v2.dub.replace_confirm_yes_video")}
                                      onYes=${() => { setAskReplace(false); post(path, { replace: true }); }} onNo=${() => setAskReplace(false)} />`}

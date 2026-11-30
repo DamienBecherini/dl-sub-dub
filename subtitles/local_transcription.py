@@ -65,6 +65,22 @@ class LocalServer:
                 cls._instances[m["url"]] = cls(m)
             return cls._instances[m["url"]]
 
+    def log_size(self) -> int:
+        """Where its log is now: what it writes from here is read by `log_since`."""
+        try:
+            return self.log_file.stat().st_size
+        except OSError:
+            return 0
+
+    def log_since(self, mark: int, most: int = 65536) -> str:
+        """What it wrote in its log since `mark` (the end of it, at most `most` bytes): why it failed."""
+        try:
+            with open(self.log_file, "rb") as f:
+                f.seek(max(mark, f.seek(0, 2) - most))
+                return f.read().decode("utf-8", "replace")
+        except OSError:
+            return ""
+
     def running_here(self) -> bool:
         return self.process is not None and self.process.poll() is None
 

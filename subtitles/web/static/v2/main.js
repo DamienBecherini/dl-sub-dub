@@ -5,8 +5,10 @@
    The project is created by the first video read (select.js); it is then read from the service as it changes. */
 /* global loadTranslations, translatePage */
 import { render, useEffect } from "/static/vendor/preact-htm.js";
+import { AgentBand } from "./agents.js";
 import { FeedbackButton } from "./feedback.js";
 import { HeaderButtons } from "./header.js";
+import { ModeFrame } from "./modes.js";
 import { useNotifications } from "./notify.js";
 import { api, busy, getState, html, itemsOf, stateKey, T, tickedStages, update, useMenu, useStore } from "./lib.js";
 import { Finishing, RunControls, RunEstimate } from "./stage.js";
@@ -133,8 +135,12 @@ function App() {
       ${s.busy && html`<p class="busy">${s.busy}</p>`}
       <p class="visually-hidden" role="alert">${s.error || ""}</p>
       <p class="visually-hidden" role="status">${s.busy || ""}</p>
-      <${YtdlpNotice} items=${items} />
-      <${WorkshopScreen} s=${s} items=${items} />
+      ${p ? html`<${AgentBand} /><${YtdlpNotice} items=${items} /><${WorkshopScreen} s=${s} items=${items} />` : html`
+        <${ModeFrame} active="files">
+          <${AgentBand} />
+          <${YtdlpNotice} items=${items} />
+          <${WorkshopScreen} s=${s} items=${items} />
+        </${ModeFrame}>`}
       <div class="nav-bar">
         ${p && html`<span class=${`chip state-${stateKey(p)}`}>${T("v2.project.state." + stateKey(p))}</span>`}
         ${p?.rules.go_ahead && html`

@@ -264,7 +264,7 @@ dialog h3 { margin: 22px 0 8px; font-size: 15px; display: flex; align-items: cen
 /* Head of an engine: its name, then the label of the default one, or the button that makes it the default. */
 .engine-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; min-height: 30px; }
 .engine-head strong { overflow-wrap: anywhere; }
-.engine-head .default-badge { font-size: 12px; padding: 1px 8px; margin: 0; }
+.engine-head .default-badge, .engine-head .voice-badge { font-size: 12px; padding: 1px 8px; margin: 0; }
 .engine:not(.is-default) .default-badge, .engine.is-default [data-action=default] { display: none; }
 .engine.is-default { border-color: var(--ok); }
 .footer { display: flex; gap: 10px; align-items: center; justify-content: flex-end; margin-top: 20px; }
@@ -362,6 +362,13 @@ footer.signature a:hover { color: var(--accent); }
 .cfg-dot[hidden] { display: none; }
 .cfg-chev { display: none; color: var(--muted); font-size: 18px; }
 .cfg-legend { margin: 10px 10px 0; display: flex; align-items: center; gap: 6px; }
+/* the headings of the list: the part of the app a category belongs to (the tabs, the engines they share, the rest) */
+.cfg-group { margin: 14px 10px 2px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.cfg-group:first-child { margin-top: 0; }
+.cfg-trash { display: inline-flex; align-items: center; gap: 6px; }
+.cfg-trash svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.cfg-conv-sounds { margin: 0; overflow-wrap: anywhere; }
+.cfg-page h4.disabled-heading { opacity: .7; }
 .cfg-page { min-width: 0; display: grid; gap: 12px; align-content: start; }
 .cfg-page[hidden] { display: none; }
 .cfg-title { display: flex; align-items: center; gap: 10px; margin: 4px 0 0; font-size: 18px; }

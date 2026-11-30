@@ -10,7 +10,7 @@ import subprocess
 import tomllib
 from pathlib import Path
 
-from . import i18n
+from . import i18n, voices
 
 DEFAULTS_FILE = Path(__file__).resolve().parent / "config.toml"
 
@@ -83,6 +83,7 @@ def _read(defaults_file: Path, user_file: Path | None) -> dict:
         cfg = merge(cfg, own)
     if cfg.get("output_dir"):
         cfg["output_dir"] = os.path.expanduser(cfg["output_dir"])
+    voices.apply(cfg)                    # the dubbing takes its engine from the list of voices, once saved
     if not (user_file and user_file.exists() and "target_languages" in own):
         cfg["target_languages"] = default_languages(cfg)
     return cfg

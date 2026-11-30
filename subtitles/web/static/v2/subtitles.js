@@ -4,7 +4,7 @@
    proposes to check, and the review and the translation waiting for the go-ahead with their estimated cost. The settings apply to the videos not started yet: they can change between two runs. */
 /* global label */
 import { useEffect, useState } from "/static/vendor/preact-htm.js";
-import { act, api, busy, capital, Confirm, getState, html, languageName, languagesOf, siteLanguage, T, Tip, update } from "./lib.js";
+import { act, api, busy, capital, Confirm, getState, html, isAudio, languageName, languagesOf, siteLanguage, T, Tip, update } from "./lib.js";
 
 export const LANGUAGES = ["fr", "en", "de", "es", "it", "pt", "nl"];   // offered as boxes; the others are typed
 
@@ -168,6 +168,10 @@ export function SubtitleSettings({ p, cfg }) {
           <input type="checkbox" checked=${s.destination.output_dir}
                  onChange=${(e) => set({ destination: { ...s.destination, output_dir: e.target.checked } })} /> ${T("v2.sub.output_dir")} <${Tip} text=${T("v2.tip.copies")} />
         </label>
+        ${p.items.some(isAudio) && html`
+          <label class="check">
+            <input type="checkbox" checked=${s.audio_text} onChange=${(e) => set({ audio_text: e.target.checked })} /> ${T("v2.sub.audio_text")} <${Tip} text=${T("v2.sub.audio_text_title")} />
+          </label>`}
       </div>
       ${busyNow && html`<p class="help wide">${T("v2.sub.applies_next")}</p>`}
     </div>`;

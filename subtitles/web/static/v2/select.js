@@ -6,7 +6,7 @@
    sites that give it (YouTube, Dailymotion, Vimeo), then yt-dlp reads its details (several seconds per address, a
    few entries at a time) and the line becomes its video, or the videos of its playlist or folder. */
 /* global I18N */
-import { api, askPath, busy, duration, getState, html, isAddress, T, tickedStages, Tip, update } from "./lib.js";
+import { api, askPath, busy, duration, getState, html, isAddress, kindOf, T, tickedStages, Tip, update } from "./lib.js";
 import { useEffect, useRef, useState } from "/static/vendor/preact-htm.js";
 
 /* A phone or a narrow window: the hint of the address field kept short (Shift+Enter means nothing on a phone, and
@@ -106,7 +106,7 @@ export function addEntries(entries) {
   if (!entries.length) return false;
   const lines = entries.map((entry) => ({
     key: `reading-${++counter}`, entry, source: entry, title: "", pending: true, error: "", selected: true,
-    kind: isAddress(entry) ? "address" : "file",
+    kind: kindOf({ source: entry }),
   }));
   update((st) => (st.projectId ? { pending: [...st.pending, ...lines] } : { selection: [...st.selection, ...lines] }));
   for (const l of lines.filter((x) => x.kind === "address")) {

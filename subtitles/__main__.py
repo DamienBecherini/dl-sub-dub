@@ -62,9 +62,9 @@ def download_list(urls: list[str], title: str, cfg: dict, output_dir: str | None
 
 
 def main(argv=None) -> int:
-    for stream in (sys.stdout, sys.stderr):     # output redirected on Windows (cp1252): "→" must not stop the work
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(errors="replace")
+    for stream in (sys.stdout, sys.stderr):     # a pipe on Windows (Git Bash) would get cp1252: "parlée" shown as "parl�e",
+        if hasattr(stream, "reconfigure"):     # and "→" must not stop the work
+            stream.reconfigure(encoding="utf-8", errors="replace")
     pre = argparse.ArgumentParser(add_help=False)
     pre.add_argument("--lang")
     chosen = pre.parse_known_args(argv)[0].lang

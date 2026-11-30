@@ -1,0 +1,51 @@
+/* The Video calls and listening tab (live.js). The start screen takes the Conversation's (conversation.css: the two
+   people, the boxes); here the lines of a listening: the original in small, the translation larger, the newest at the
+   bottom; a translation appears with a short fade (none when the system asks for less motion). */
+.live-choice .conv-person label { display: grid; gap: 4px; }
+.live-headset { margin: 0; }
+
+.live-status { position: sticky; top: 64px; z-index: 5; display: grid; gap: 8px;
+  box-shadow: 0 -8px 0 var(--card); }        /* the lines that scroll under it hidden above it too, up to the header */
+.live-status .live-row button { font-size: 14px; padding: 6px 12px; }
+.live-status .live-row .live-stop { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; padding: 8px 18px; }
+.live-stop svg { width: 14px; height: 14px; fill: currentColor; }
+.live-sources { gap: 6px; }
+.live-source-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 10px; border-radius: 999px;
+  border: 1px solid var(--border); font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-source-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex: none; }
+.live-source-chip.speaking { color: var(--text); border-color: var(--accent); }
+.live-source-chip.speaking::before { background: var(--accent); }
+.live-source-chip.recording { color: var(--error-text); border-color: currentColor; }
+.live-source-chip.recording::before { background: currentColor; }
+.live-source-chip.speaker.off { color: var(--error-text); white-space: normal; }
+.live-source-chip.others.off { color: var(--muted); }
+.live-cloned { display: block; color: var(--attention); }
+/* Their voice in your headset, switched on and off during the listening */
+.live-others-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.live-say-to { display: flex; align-items: center; gap: 8px; margin-left: 26px; font-size: 14px; white-space: nowrap; }   /* under its box */
+.live-say-to select { flex: 0 1 460px; min-width: 0; }
+.live-voice { font-size: 12px; color: var(--muted); }
+.live-voice.failed { color: var(--error-text); }
+.live-preparing { margin: 0; }
+
+.live-text { display: grid; gap: 8px; }
+.live-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }   /* the page scrolls (live.js, Running) */
+.live-lines.done .live-tr { animation: none; }
+/* Each side its bubble, as in the Conversation: you on the left, the others on the right, each with its colour. One
+   size for every line, the last one too: nothing grows nor shrinks when a sentence comes (a text that moves is hard to
+   read); « translating… » takes the size of the translation that replaces it. */
+.live-line { --who: var(--accent); display: grid; gap: 3px; justify-self: start; max-width: min(82%, 860px); padding: 8px 14px;
+  border-radius: 14px; background: var(--drop); border: 1px solid var(--border); border-left: 4px solid var(--who); }
+.live-line.other { --who: hsl(from var(--accent) calc(h + 150) max(s, 45) l); justify-self: end; border-left: 1px solid var(--border);
+  border-right: 4px solid var(--who); }
+.live-who { font-size: 12px; color: var(--who); font-weight: 600; font-variant-numeric: tabular-nums; }
+.live-orig { font-size: 14px; color: var(--muted); }
+.live-tr { font-size: 18px; line-height: 1.35; font-weight: 600; color: var(--text); animation: live-in 160ms ease-out; }
+.live-tr.waiting { font-weight: 400; font-style: italic; color: var(--muted); animation: none; }
+.live-tr.failed { font-weight: 400; color: var(--error-text); animation: none; }
+.live-empty { margin: 0; }
+.live-saved { margin: 0; overflow-wrap: anywhere; }
+@keyframes live-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .live-tr { animation: none; } }
+@media (max-width: 560px) { .live-line { max-width: 92%; } }
+@media (max-width: 760px) { .live-status { top: 0; box-shadow: none; } }   /* the header no longer stays at the top there (style.css) */

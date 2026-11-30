@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The icon of the Conversation installed on a phone (conversation.webmanifest): two people, two bubbles. The
+       drawing stays inside the safe circle of a maskable icon (80 % of the side). conversation-192.png and
+       conversation-512.png are this file drawn at those sizes. -->
+  <rect width="512" height="512" fill="#264653"/>
+  <g transform="translate(256 256) scale(0.82) translate(-256 -256)">
+    <path d="M200 130h170a40 40 0 0 1 40 40v90a40 40 0 0 1-40 40h-10v40l-45-40H200a40 40 0 0 1-40-40v-90a40 40 0 0 1 40-40z" fill="#e9c46a"/>
+    <path d="M142 220h170a40 40 0 0 1 40 40v90a40 40 0 0 1-40 40H197l-45 40v-40h-10a40 40 0 0 1-40-40v-90a40 40 0 0 1 40-40z" fill="#fff" stroke="#264653" stroke-width="14"/>
+    <rect x="140" y="280" width="170" height="20" rx="10" fill="#264653"/>
+    <rect x="162" y="320" width="126" height="20" rx="10" fill="#264653"/>
+  </g>
+</svg>

@@ -6,14 +6,14 @@ from pathlib import Path
 
 import platform
 
-from ... import __version__, config, i18n, local_transcription
-from .. import service
+from ... import __version__, config, i18n, local_transcription, voices
+from .. import remote, service
 from ..router import Raw, not_found, route
 
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-         ".svg": "image/svg+xml", ".png": "image/png"}
+         ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json"}
 
 
 def local_ai_state(cfg: dict) -> dict | None:
@@ -39,7 +39,10 @@ def local_transcription_state(cfg: dict) -> dict:
 # --- page, catalogs, state ---
 @route("GET", "/")
 def page(req):
-    """The page of the four steps (Select, Download, Subtitles, Dubbing)."""
+    """The page of the four steps (Select, Download, Subtitles, Dubbing); the Conversation tab when it is the only one
+    served (opened from a phone, web/remote.py)."""
+    if req.remote:
+        return static_file(req, remote.CONVERSATION_PAGE)
     return static_file(req, "v2/index.html")
 
 
@@ -116,7 +119,7 @@ def status(req):
 
 @route("GET", "/api/config")
 def get_config(req):
-    return 200, config.load()
+    return 200, voices.with_engines(config.load())
 
 
 @route("PUT", "/api/config")
@@ -126,7 +129,7 @@ def put_config(req):
     config.save(cfg)
     i18n.set_language(cfg.get("ui_language"))
     service.manager.projects.settings_changed()
-    return 200, config.load()
+    return 200, voices.with_engines(config.load())
 
 
 @route("GET", "/v2")

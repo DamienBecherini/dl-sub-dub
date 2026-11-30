@@ -48,9 +48,11 @@ export function workText(p, item) {
 }
 
 /* Plays the video in the default player of the system (the subtitles next to it are loaded by the player); once
-   dubbed, the MKV with every track if one was made next to the video. */
-export const playPath = (item, step) => (step === "dubbing" && item.facts.muxed && !/\.mkv$/i.test(item.video)
-  ? item.video.replace(/\.[^./\\]+$/, "") + ".multi.mkv" : item.video);
+   dubbed, the MKV with every track if one was made next to the video; a sound: its dubbed version (facts.final: its
+   .mka, otherwise its first dubbed version next to it). */
+export const playPath = (item, step) => (step !== "dubbing" || !item.facts.muxed ? item.video
+  : item.audio ? item.facts.final || item.video
+    : !/\.mkv$/i.test(item.video) ? item.video.replace(/\.[^./\\]+$/, "") + ".multi.mkv" : item.video);
 
 /* The action of a line as an icon (compact list): its name in its bubble and for screen readers. */
 const ACT_ICON = {

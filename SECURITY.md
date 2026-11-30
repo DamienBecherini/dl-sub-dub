@@ -10,9 +10,9 @@ keys and your machine, where it lives in the code, and what it does not cover.
 
 | Risk | What stops it | Where |
 |---|---|---|
-| Another computer reaches the service | It listens on `127.0.0.1` only | [`web/server.py`](subtitles/web/server.py), `serve` |
+| Another computer reaches the service | It listens on `127.0.0.1` only, unless `[web]` opens the Conversation tab alone to a proxy that signs the user in (see The network) | [`web/server.py`](subtitles/web/server.py), `serve`; [`web/remote.py`](subtitles/web/remote.py) |
 | A website you visit drives the API (CSRF) | `POST`/`PUT` carrying the `Origin` of another site are refused; so is any request the browser marks as made by another site (`Sec-Fetch-Site`) | `Handler._foreign` |
-| A website reaches the service through its own name (DNS rebinding) | Any `Host` other than `127.0.0.1` or `localhost` on the port is refused | `Handler._foreign` |
+| A website reaches the service through its own name (DNS rebinding) | Any `Host` other than `127.0.0.1` or `localhost` on the port is refused (the names of `[web] names` are accepted too when the Conversation is opened from a phone) | `Handler._foreign` |
 | A website shows the page in a hidden frame and steers your clicks (clickjacking) | `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every answer | `Handler._security_headers` |
 | A website reads the answers of the API | No CORS header is ever sent: the browser keeps them from other sites | `Handler._send` |
 | An API key written in clear text in a file | Refused: a key is a reference, `env:NAME`, `file:/path` or `sops:/file.env#NAME`, read only when used | [`config.py`](subtitles/config.py), `save`, `resolve_key` |
@@ -27,11 +27,21 @@ keys and your machine, where it lives in the code, and what it does not cover.
 | A request too large | JSON bodies over 5 MB are refused | [`web/router.py`](subtitles/web/router.py), `Request.json` |
 | A full disk, a file cut in the middle | Free space checked before a download and before an MKV, with a clear message | [`space.py`](subtitles/space.py) |
 | An old yt-dlp, or one replaced behind your back | Its age is read from its own version (nothing asked on the network); the update runs only on your click, with `yt-dlp -U`, which downloads its official build from its GitHub releases and checks it; never during a download; installed with pip or a package, only the command is shown | [`ytdlp.py`](subtitles/ytdlp.py) |
+| Another program asks for the text of videos (`/api/transcripts`) | A named token per program, its value only in a file readable by you; allowed sites only, no generic extractor, no address of your machine or network; a quota per program; one request at a time, stopped from the page | [`transcripts/`](subtitles/transcripts/), [`web/transcript_jobs.py`](subtitles/web/transcript_jobs.py) |
 | A service left running | It stops by itself after an hour without activity (setting), and, started by the application, once its window is closed and its work done (`POST /api/window`, under the same protections as every `POST`) | [`web/idle.py`](subtitles/web/idle.py) |
 
 ## The network
 
-- **Local only.** The service binds `127.0.0.1:4420`. Nothing on your network can open it; to use it from another
+- **Local only, by default.** The service binds `127.0.0.1:4420`. Nothing on your network can open it.
+- **The Conversation from a phone** (off by default; docs/reference.md, "The Conversation from a phone"). With
+  `[web] listen` set elsewhere, the service refuses to start unless `only = "conversation"`, `proxies` and `names`
+  are set. Then only the Conversation tab is served (the projects, the settings, the files of the machine answer 404,
+  to this machine too), only the listed proxies may connect, and only with the user they signed in (`Remote-User`; the manifest of the page and its two icons, public, excepted);
+  the listed names are accepted in `Host` and in an `https://` `Origin`, no other. The encryption and the sign-in are
+  the proxy's: put it behind a VPN rather than on the Internet. A proxy on the machine of the service itself (Tailscale
+  beside it in a container: docs/phone.md, "The short way") comes from `127.0.0.1`, which the service always accepts:
+  no signed-in user is asked then, and that proxy alone decides who opens the page (every device of your Tailscale
+  network; never switch Funnel on). Everything else, to use it from another
   machine you would have to expose it yourself, which this tool does not do and does not recommend.
 - **Requests from web pages.** A page you visit in your browser can send requests to `127.0.0.1`. Four locks stop it:
   - **Origin.** A browser always sends `Origin` with a `POST` or `PUT`. One from another site is refused before any
@@ -41,7 +51,7 @@ keys and your machine, where it lives in the code, and what it does not cover.
   - **Host.** A site can make its own name point to `127.0.0.1` (DNS rebinding) to look like the same origin. Its
     requests still carry its name in `Host`, which is refused.
   - **Frames.** The page refuses to be shown inside another site, so no click there can land on a button here.
-- **Content Security Policy.** Every answer carries `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: https:`… The page has no inline script nor inline handler (the theme and the size are set by `static/boot.js`), so even text that would get past the escaping could not run, nor send anything elsewhere. Pictures may come from `https:` sites: the thumbnails of the video addresses.
+- **Content Security Policy.** Every answer carries `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: https:; manifest-src 'self'`… The page has no inline script nor inline handler (the theme and the size are set by `static/boot.js`), so even text that would get past the escaping could not run, nor send anything elsewhere. Pictures may come from `https:` sites: the thumbnails of the video addresses.
 - **No reading by other sites.** Without CORS headers, the browser hides every answer of the API from other origins.
 
 ## Your keys
@@ -74,9 +84,37 @@ keys and your machine, where it lives in the code, and what it does not cover.
   logs, and, if you ask, whole folders of old videos). Subtitles, videos and MKVs next to your videos are never
   deleted. A subtitle file you edited by hand is not overwritten unless you ask to redo it.
 
+## Other programs
+
+An agent or a script can ask for the text of a video (`/api/transcripts`, contract in the
+[reference](docs/reference.md#for-other-programs-the-text-of-a-video)). That makes your machine work without the page,
+so:
+
+- **A token per program**, in `Authorization: Bearer`, created by `--token-add <name>` or in Settings > Other programs.
+  Its value is written once in a file only you can read (`0600`; on Windows, in your user folder), never shown nor logged;
+  the program reads it by a reference (`file:…`), as the keys of the engines. The service keeps only its SHA-256. A
+  program sees only its own requests. The token names the program (the journal, the quota) and keeps a program that does
+  not know it from asking by mistake; it is not yet a wall (see below).
+- **The addresses**: `http(s)` only, without a user name, on the usual ports; a site of the allowed list; the name is
+  resolved, and a single address of your machine or of your local network is enough to refuse it. yt-dlp runs without
+  its generic extractor, which would open any page: only the extractors of known sites read the address. The
+  transcription server of your settings is not concerned (it may be on another machine of your home).
+- **Not your accounts**: none of the yt-dlp options of your settings, and `--no-cookies-from-browser --no-cookies
+  --no-exec --no-download-archive --no-sponsorblock` after the configuration file of yt-dlp.
+- **Limits**: a quota per program, per hour and per day (every request that goes to the site, its subtitles included),
+  the longest work (the transcription estimated before any download), a time limit per step, a lower priority for yt-dlp and ffmpeg.
+- **One heavy work at a time**: reading a site is light; downloading and transcribing the sound take the same turn as the
+  tasks of the page, only when the page has nothing running or waiting. The page shows the request with **Stop**, which
+  kills the processes and closes the connection to the server even if the program never comes back; the working folder
+  (the sound alone) is deleted whatever the end, and at the start of the service.
+- **What it answers**: the text, the title and the description of the site, never a path of your machine nor the output
+  of yt-dlp. They are data: a program that reads them must not take them for instructions (vault-watch-agent puts them
+  between tags).
+
 ## What leaves your machine
 
-- **To the transcription server you set**: the audio of each video. Run it at home (the recommended server runs on
+- **To the transcription server you set**: the audio of each video, of each turn of a conversation, of each sentence
+  of a listening. Run it at home (the recommended server runs on
   your computer or your home server); over the local network it travels as you configured it (`http://` on a LAN).
 - **To the translator you set**: the text of the subtitles. A local model keeps everything at home; an API (Claude or
   another) receives the text, over HTTPS, under its own terms. The AI review, when you turn it on, sends that text to
@@ -86,21 +124,37 @@ keys and your machine, where it lives in the code, and what it does not cover.
   command line does not ask (the command is the go-ahead).
 - **To the sites of the videos**: what yt-dlp asks, as when you watch them; cookies only if you added
   `--cookies-from-browser` yourself.
-- **Nothing else**: no telemetry, no account, no update check.
+- **To Hugging Face**: the download of the voice models at first use (dubbing, translated voice), with the token of
+  your account for Pocket TTS. **To Tailscale**, only in the short way of the phone (docs/phone.md): an account there,
+  and the page carried through its network, encrypted between your devices.
+- **Nothing else**: no telemetry, no account for the tool itself, no update check.
 
 ## Your rights over the videos
 
 Only process videos you have the right to use, and only clone a voice (dubbing) with that right too. The tool does
 not check it for you.
 
+In a conversation, your voice is cloned to say your translation; the voice of the person in front of you only as the
+settings say (`other_voice`: neutral unless they agree, the default; or cloned: ask them first, the model of Pocket TTS
+requires their explicit consent). What the translated voice needs
+of the voices (the recording a voice is cloned from, the sentences said) lives in a temporary folder, removed two
+minutes after the end of the conversation; no recording of a person said with the neutral voice is kept. The sounds
+of the turns are kept only when you ask (off by default).
+
 ## What it does not protect against
 
 - **A program already running on your machine** under your account can call the API like the page does (no
-  `Origin`): the service trusts your session, as any local tool does.
+  `Origin`): the service trusts your session, as any local tool does. The token of the other programs does not change
+  that: such a program can read its file, and the other routes stay open.
+- **A redirection made by an allowed site.** The address asked by another program is checked, not where an extractor of
+  that site may be sent afterwards.
+- **A transcription server that does not watch the connection.** Stopping a request of another program (or a task)
+  while it transcribes closes the connection; transcription-handy-like then stops, another server may finish its work
+  first, and on Windows the request ends only with its answer.
 - **A flaw in ffmpeg, yt-dlp or your video player** that a crafted file would use. Keep them up to date
   (`yt-dlp -U`, your package manager, VLC's updates).
 - **The settings themselves.** A command you write in the settings (a transcription server started on demand, the
-  Python of the dubbing, options of yt-dlp) is run as written: it is yours.
+  Python of the dubbing, options of yt-dlp, the command a conversation's text is handed to) is run as written: it is yours.
 - **The local network.** The audio sent to a transcription server over `http://` can be read on that network.
 - **A project file written by someone else.** `dl-sub-dub.project.json` holds paths and settings, used as yours: a
   path to a network share is contacted, for instance. Open only your own projects.

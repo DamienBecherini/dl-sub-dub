@@ -69,8 +69,18 @@ def _natural_key(text: str) -> list:
     return [int(x) if x.isdigit() else x.lower() for x in re.split(r"(\d+)", text)]
 
 
+def companion_audio(name: str, names: list[str]) -> bool:
+    """An audio file that belongs to another file of the folder (its name starts with that file's name and a dot): an
+    audio track kept next to its video ("Talk.en.m4a" by "Talk.mp4"), or the dubbed version of a sound ("Episode.en.m4a"
+    by "Episode.mp3"). Not a source to process."""
+    low = name.lower()
+    return any(low.startswith(Path(other).stem.lower() + ".") for other in names
+               if other != name and Path(other).suffix.lower() in VIDEO_EXTENSIONS | source.AUDIO_EXTENSIONS)
+
+
 def scan(root: Path, recursive: bool = True, cancelled=lambda: False, progress=lambda _n: None) -> list[dict]:
-    """Videos of the folder and subtitles next to them, without opening the files (fast); `track_language` is left empty."""
+    """Videos and sounds of the folder and subtitles next to them, without opening the files (fast); `track_language`
+    is left empty. A sound that belongs to another file of the folder (companion_audio) is left out."""
     root = Path(root)
     videos = []
     for current, subdirs, names in os.walk(root):
@@ -81,7 +91,11 @@ def scan(root: Path, recursive: bool = True, cancelled=lambda: False, progress=l
         rel = here.relative_to(root)
         for name in names:
             p = here / name
-            if p.suffix.lower() not in VIDEO_EXTENSIONS or name.lower().endswith(MUXED_SUFFIX):
+            suffix = p.suffix.lower()
+            if suffix in source.AUDIO_EXTENSIONS:
+                if companion_audio(name, names):
+                    continue
+            elif suffix not in VIDEO_EXTENSIONS or name.lower().endswith(MUXED_SUFFIX):
                 continue
             try:
                 size = p.stat().st_size

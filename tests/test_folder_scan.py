@@ -16,6 +16,15 @@ def test_scan_natural_sort_and_subtitles(tmp_path):
     assert v[0]["subtitles"] == ["fr"] and v[1]["subtitles"] == []
 
 
+def test_the_sounds_of_a_folder_but_not_those_that_belong_to_another_file(tmp_path):
+    for name in ("Episode 1.mp3", "Episode 1.en.m4a", "Episode 1.fr.srt", "Talk.mp4", "Talk.en.m4a", "Talk.audio.opus",
+                 "Interview.wav", "notes.txt"):
+        (tmp_path / name).write_bytes(b"x")
+    v = folder.scan(tmp_path)
+    assert [x["name"] for x in v] == ["Episode 1.mp3", "Interview.wav", "Talk.mp4"]
+    assert v[0]["subtitles"] == ["fr"]
+
+
 def test_full_scan(tmp_path, monkeypatch):
     tree(tmp_path)
     monkeypatch.setattr(folder, "track_language", lambda p: "en")

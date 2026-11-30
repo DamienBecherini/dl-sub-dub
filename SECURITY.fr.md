@@ -10,9 +10,9 @@ liste ce qui vous protège, vous, vos clés et votre machine, où cela se trouve
 
 | Risque | Ce qui l'empêche | Où |
 |---|---|---|
-| Un autre ordinateur atteint le service | Il n'écoute que sur `127.0.0.1` | [`web/server.py`](subtitles/web/server.py), `serve` |
+| Un autre ordinateur atteint le service | Il n'écoute que sur `127.0.0.1`, sauf si `[web]` ouvre l'onglet Conversation seul à un mandataire qui connecte l'utilisateur (voir Le réseau) | [`web/server.py`](subtitles/web/server.py), `serve` ; [`web/remote.py`](subtitles/web/remote.py) |
 | Un site que vous visitez pilote l'API (CSRF) | Les `POST`/`PUT` portant l'`Origin` d'un autre site sont refusés, comme toute requête que le navigateur dit faite par un autre site (`Sec-Fetch-Site`) | `Handler._foreign` |
-| Un site atteint le service sous son propre nom (DNS rebinding) | Tout `Host` autre que `127.0.0.1` ou `localhost` sur le port est refusé | `Handler._foreign` |
+| Un site atteint le service sous son propre nom (DNS rebinding) | Tout `Host` autre que `127.0.0.1` ou `localhost` sur le port est refusé (les noms de `[web] names` sont acceptés aussi quand la Conversation est ouverte depuis un téléphone) | `Handler._foreign` |
 | Un site affiche la page dans un cadre caché et guide vos clics (clickjacking) | `X-Frame-Options: DENY` et `frame-ancestors 'none'` sur chaque réponse | `Handler._security_headers` |
 | Un site lit les réponses de l'API | Aucun en-tête CORS n'est envoyé : le navigateur les cache aux autres sites | `Handler._send` |
 | Une clé d'API écrite en clair dans un fichier | Refusée : une clé est une référence, `env:NOM`, `file:/chemin` ou `sops:/fichier.env#NOM`, lue seulement à l'usage | [`config.py`](subtitles/config.py), `save`, `resolve_key` |
@@ -27,12 +27,23 @@ liste ce qui vous protège, vous, vos clés et votre machine, où cela se trouve
 | Une requête trop grosse | Les corps JSON de plus de 5 Mo sont refusés | [`web/router.py`](subtitles/web/router.py), `Request.json` |
 | Un disque plein, un fichier coupé en deux | Place libre vérifiée avant un téléchargement et avant un MKV, avec un message clair | [`space.py`](subtitles/space.py) |
 | Un yt-dlp ancien, ou remplacé à votre insu | Son âge est lu dans sa propre version (rien n'est demandé sur le réseau) ; la mise à jour ne se fait que sur votre clic, par `yt-dlp -U`, qui télécharge sa version officielle depuis ses publications GitHub et la vérifie ; jamais pendant un téléchargement ; installé avec pip ou un paquet, seule la commande est affichée | [`ytdlp.py`](subtitles/ytdlp.py) |
+| Un autre programme demande le texte de vidéos (`/api/transcripts`) | Un jeton nommé par programme, sa valeur seulement dans un fichier lisible par vous ; sites permis seulement, pas d'extracteur générique, pas d'adresse de votre machine ni de votre réseau ; un quota par programme ; une demande à la fois, arrêtée depuis la page | [`transcripts/`](subtitles/transcripts/), [`web/transcript_jobs.py`](subtitles/web/transcript_jobs.py) |
 | Un service oublié en marche | Il s'arrête seul après une heure sans activité (réglage) et, démarré par l'application, une fois sa fenêtre fermée et son travail fini (`POST /api/window`, sous les mêmes protections que tout `POST`) | [`web/idle.py`](subtitles/web/idle.py) |
 
 ## Le réseau
 
-- **Local seulement.** Le service écoute sur `127.0.0.1:4420`. Rien sur votre réseau ne peut l'ouvrir ; pour s'en
-  servir depuis une autre machine il faudrait l'exposer vous-même, ce que l'outil ne fait pas et ne recommande pas.
+- **Local seulement, par défaut.** Le service écoute sur `127.0.0.1:4420`. Rien sur votre réseau ne peut l'ouvrir.
+- **La Conversation depuis un téléphone** (désactivée par défaut ; docs/reference.fr.md, « La Conversation depuis un
+  téléphone »). Avec `[web] listen` réglé ailleurs, le service refuse de démarrer sans `only = "conversation"`,
+  `proxies` et `names`. Alors seul l'onglet Conversation est servi (les projets, les réglages, les fichiers de la
+  machine répondent 404, à cette machine aussi), seuls les mandataires listés peuvent se connecter, et seulement avec
+  l'utilisateur qu'ils ont connecté (`Remote-User` ; sauf le manifeste de la page et ses deux icônes, publics) ; les noms listés sont acceptés dans `Host` et dans une `Origin`
+  en `https://`, aucun autre. Le chiffrement et la connexion sont ceux du mandataire : placez-le derrière un VPN
+  plutôt que sur Internet. Un mandataire placé sur la machine du service elle-même (Tailscale à côté de lui dans
+  un conteneur : docs/phone.fr.md, « La voie courte ») arrive de `127.0.0.1`, que le service accepte toujours : aucun
+  utilisateur connecté n'est alors demandé, et ce mandataire décide seul de qui ouvre la page (tout appareil de votre
+  réseau Tailscale ; n'activez jamais Funnel). Pour tout le reste, s'en servir depuis une autre machine demanderait de l'exposer
+  vous-même, ce que l'outil ne fait pas et ne recommande pas.
 - **Les requêtes venues de pages web.** Une page ouverte dans votre navigateur peut envoyer des requêtes à
   `127.0.0.1`. Quatre verrous l'en empêchent :
   - **Origin.** Un navigateur envoie toujours `Origin` avec un `POST` ou un `PUT`. Celle d'un autre site est refusée
@@ -42,7 +53,7 @@ liste ce qui vous protège, vous, vos clés et votre machine, où cela se trouve
   - **Host.** Un site peut faire pointer son propre nom vers `127.0.0.1` (DNS rebinding) pour paraître de même
     origine. Ses requêtes portent pourtant son nom dans `Host`, qui est refusé.
   - **Cadres.** La page refuse de s'afficher dans un autre site : aucun clic là-bas ne peut tomber sur un bouton ici.
-- **Politique de sécurité du contenu.** Chaque réponse porte `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: https:`… La page n'a ni script en ligne ni gestionnaire en ligne (le thème et la taille sont posés par `static/boot.js`) : même un texte qui passerait l'échappement ne pourrait ni s'exécuter ni rien envoyer ailleurs. Les images peuvent venir de sites `https:` : les vignettes des adresses de vidéos.
+- **Politique de sécurité du contenu.** Chaque réponse porte `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: https:; manifest-src 'self'`… La page n'a ni script en ligne ni gestionnaire en ligne (le thème et la taille sont posés par `static/boot.js`) : même un texte qui passerait l'échappement ne pourrait ni s'exécuter ni rien envoyer ailleurs. Les images peuvent venir de sites `https:` : les vignettes des adresses de vidéos.
 - **Pas de lecture par d'autres sites.** Sans en-têtes CORS, le navigateur cache chaque réponse de l'API aux autres
   origines.
 
@@ -79,9 +90,40 @@ liste ce qui vous protège, vous, vos clés et votre machine, où cela se trouve
   côté de vos vidéos ne sont jamais supprimés. Un sous-titre retouché à la main n'est pas écrasé, sauf si vous
   demandez de refaire.
 
+## Autres programmes
+
+Un agent ou un script peut demander le texte d'une vidéo (`/api/transcripts`, contrat dans la
+[référence](docs/reference.fr.md#pour-dautres-programmes--le-texte-dune-vidéo)). Cela fait travailler votre machine sans
+passer par la page, donc :
+
+- **Un jeton par programme**, dans `Authorization: Bearer`, créé par `--token-add <nom>` ou dans Réglages > Autres
+  programmes. Sa valeur est écrite une fois dans un fichier lisible par vous seul (`0600` ; sous Windows, dans votre
+  dossier d'utilisateur), jamais affichée ni écrite dans un journal ; le programme la lit par une référence (`file:…`),
+  comme les clés des moteurs. Le service n'en garde que l'empreinte SHA-256. Un programme ne voit que ses propres
+  demandes. Le jeton nomme le programme (le journal, le quota) et empêche un programme qui ne le connaît pas de demander
+  par erreur ; ce n'est pas encore une barrière (voir plus bas).
+- **Les adresses** : `http(s)` seulement, sans nom d'utilisateur, sur les ports habituels ; un site de la liste permise ;
+  le nom est résolu, et une seule adresse de votre machine ou de votre réseau local suffit à la refuser. yt-dlp tourne
+  sans son extracteur générique, qui ouvrirait n'importe quelle page : seuls les extracteurs de sites connus lisent
+  l'adresse. Le serveur de transcription de vos réglages n'est pas concerné (il peut être sur une autre machine de la
+  maison).
+- **Pas vos comptes** : aucune des options yt-dlp de vos réglages, et `--no-cookies-from-browser --no-cookies --no-exec
+  --no-download-archive --no-sponsorblock` après le fichier de configuration de yt-dlp.
+- **Des plafonds** : un quota par programme, par heure et par jour (toute demande qui va au site, ses sous-titres
+  compris), le travail le plus long (la transcription estimée avant tout téléchargement), un délai par étape, une priorité basse pour
+  yt-dlp et ffmpeg.
+- **Un seul travail lourd à la fois** : lire un site est léger ; télécharger et transcrire le son prennent le même tour
+  que les tâches de la page, seulement quand la page n'a rien en cours ni en attente. La page montre la demande avec
+  **Arrêter**, qui tue les processus et ferme la connexion au serveur même si le programme ne revient jamais ; le dossier
+  de travail (le son seul) est effacé quelle que soit la fin, et au démarrage du service.
+- **Ce qu'il répond** : le texte, le titre et la description du site, jamais un chemin de votre machine ni la sortie de
+  yt-dlp. Ce sont des données : un programme qui les lit ne doit pas les prendre pour des consignes (vault-watch-agent
+  les met entre balises).
+
 ## Ce qui quitte votre machine
 
-- **Vers le serveur de transcription réglé** : l'audio de chaque vidéo. Faites-le tourner chez vous (le serveur
+- **Vers le serveur de transcription réglé** : l'audio de chaque vidéo, de chaque tour d'une conversation, de chaque
+  phrase d'une écoute. Faites-le tourner chez vous (le serveur
   recommandé tourne sur votre ordinateur ou votre serveur domestique) ; sur le réseau local il circule comme vous
   l'avez réglé (`http://` sur un réseau local).
 - **Vers le traducteur réglé** : le texte des sous-titres. Un modèle local garde tout chez vous ; une API (Claude ou
@@ -92,20 +134,36 @@ liste ce qui vous protège, vous, vos clés et votre machine, où cela se trouve
   interrogé pour ce projet ; la ligne de commande ne demande pas (la commande vaut accord).
 - **Vers les sites des vidéos** : ce que yt-dlp demande, comme quand vous les regardez ; des cookies seulement si vous
   avez ajouté vous-même `--cookies-from-browser`.
-- **Rien d'autre** : ni télémétrie, ni compte, ni vérification de mise à jour.
+- **Vers Hugging Face** : le téléchargement des modèles de voix au premier usage (doublage, voix traduite), avec le
+  jeton de votre compte pour Pocket TTS. **Vers Tailscale**, seulement dans la voie courte du téléphone
+  (docs/phone.fr.md) : un compte chez eux, et la page portée par son réseau, chiffrée entre vos appareils.
+- **Rien d'autre** : ni télémétrie, ni compte pour l'outil lui-même, ni vérification de mise à jour.
 
 ## Vos droits sur les vidéos
 
 Ne traitez que des vidéos que vous avez le droit d'utiliser, et ne clonez une voix (doublage) qu'avec ce droit aussi.
 L'outil ne le vérifie pas à votre place.
 
+Dans une conversation, votre voix est clonée pour dire votre traduction ; celle de la personne en face seulement
+comme le disent les réglages (`other_voice` : neutre sauf si elle est d'accord, par défaut ; ou clonée : demandez-lui d'abord, le modèle de
+Pocket TTS exige son consentement explicite). Ce
+qu'il faut des voix à la voix traduite (l'extrait dont une voix est clonée, les phrases dites) vit dans un dossier
+temporaire, effacé deux minutes après la fin de la conversation ; aucun extrait n'est gardé d'une personne dite avec
+la voix neutre. Les sons des tours ne sont gardés que si vous le demandez (non par défaut).
+
 ## Ce dont il ne protège pas
 
 - **Un programme qui tourne déjà sur votre machine** sous votre compte peut appeler l'API comme la page (sans
-  `Origin`) : le service fait confiance à votre session, comme tout outil local.
+  `Origin`) : le service fait confiance à votre session, comme tout outil local. Le jeton des autres programmes n'y
+  change rien : un tel programme peut lire son fichier, et les autres routes restent ouvertes.
+- **Une redirection faite par un site permis.** L'adresse demandée par un autre programme est vérifiée, pas l'endroit
+  où un extracteur de ce site peut être envoyé ensuite.
+- **Un serveur de transcription qui ne surveille pas la connexion.** Arrêter une demande d'un autre programme (ou une
+  tâche) pendant la transcription ferme la connexion ; transcription-handy-like s'arrête alors, un autre serveur peut
+  finir son travail d'abord, et sous Windows la demande ne se termine qu'avec sa réponse.
 - **Une faille de ffmpeg, de yt-dlp ou de votre lecteur vidéo** qu'un fichier piégé exploiterait. Gardez-les à jour
   (`yt-dlp -U`, votre gestionnaire de paquets, les mises à jour de VLC).
-- **Les réglages eux-mêmes.** Une commande que vous écrivez dans les réglages (un serveur de transcription démarré à
+- **Les réglages eux-mêmes.** Une commande que vous écrivez dans les réglages (la commande à qui le texte d'une conversation est remis, un serveur de transcription démarré à
   la demande, le Python du doublage, des options de yt-dlp) est lancée telle quelle : elle est la vôtre.
 - **Le réseau local.** L'audio envoyé à un serveur de transcription en `http://` peut être lu sur ce réseau.
 - **Un fichier de projet écrit par quelqu'un d'autre.** `dl-sub-dub.project.json` contient des chemins et des

@@ -78,6 +78,10 @@ function fillSettings() {
   $("#cfg-notify-button").checked = (c.web || {}).notify_button !== false;
   $("#cfg-feedback-button").checked = (c.web || {}).feedback_button !== false;
   $("#cfg-compact-meta").value = (c.web || {}).compact_meta === "inline" ? "inline" : "below";
+  const tr = c.transcripts || {};
+  $("#cfg-tr-sites").value = (tr.sites || []).join(", "); $("#cfg-tr-peertube").value = (tr.peertube || []).join(", ");
+  $("#cfg-tr-max").value = tr.max_work_min ?? 60; $("#cfg-tr-hour").value = tr.per_hour ?? 20; $("#cfg-tr-day").value = tr.per_day ?? 100;
+  $("#cfg-tr-cache-days").value = tr.cache_days ?? 7; $("#cfg-tr-cache-mb").value = tr.cache_mb ?? 200;
   $("#cfg-cpl").value = s.chars_per_line ?? 42; $("#cfg-lines").value = s.lines ?? 2; $("#cfg-dmax").value = s.max_duration ?? 6;
   $("#cfg-dmin").value = s.min_duration ?? 1; $("#cfg-pause").value = s.split_pause ?? 0.6; $("#cfg-cps").value = s.reading_cps ?? 17;
   const n = { audio: true, subtitles: true, transcription: false, logs: false, logs_age_h: 48, dubbing: false, max_age_days: 0, max_size_mb: 0,
@@ -100,13 +104,39 @@ function fillSettings() {
   $("#cfg-proj-review-auto").checked = pr.review_auto === true;
   $("#cfg-proj-pause").value = pr.pause === true ? "on" : "";      // false, of older versions ("never"): a paid model always asks now
   $("#cfg-proj-mkv").checked = pr.mkv !== false; $("#cfg-proj-replace").checked = !!pr.replace;
+  $("#cfg-proj-audio-output").value = pr.audio_output === "mka" ? "mka" : "m4a";   // absent: the dubbed versions next to the sound
+  $("#cfg-proj-audio-text").checked = pr.audio_text !== false;
+  const cv = c.conversation || {};                                                         // Conversation, What is kept
+  $("#cfg-conv-keep").checked = cv.keep !== false;
+  $("#cfg-conv-keep-sounds").checked = cv.keep_sounds === true;
+  $("#cfg-conv-voice").checked = cv.voice !== false;
+  $("#cfg-conv-other-voice").value = cv.other_voice === "cloned" ? "cloned" : "neutral";                            // absent: the plain text of a sound is made
+  const lw = c.live?.window || {};                                                        // Video calls and listening
+  const pick = (sel, value, fallback) => {                                                // a value of the list, or its default
+    const e = $(sel);
+    e.value = [...e.options].some((o) => o.value === String(value)) ? String(value) : fallback;
+  };
+  pick("#cfg-live-animation", lw.animation, "typewriter");
+  pick("#cfg-live-size", lw.size, "28");
+  pick("#cfg-live-colors", lw.colors, "light");
+  pick("#cfg-live-linger", lw.linger_s, "10");
+  $("#cfg-live-opacity").value = Math.round((lw.opacity ?? 0.75) * 100);
+  showLiveOpacity();
+  $("#cfg-live-original").checked = lw.original === true;
+  $("#cfg-live-mine").checked = lw.mine === true;
+  $("#cfg-live-controls").checked = lw.controls !== false;
+  $("#cfg-live-keep").checked = c.live?.keep !== false;
+  pick("#cfg-live-others-voice", c.live?.others_voice, "neutral");                       // their voice in your headset
+  $("#cfg-live-say-others").checked = c.live?.say_others === true;
+  $("#cfg-live-others-toggle").checked = c.live?.others_toggle !== false;
+  $("#cfg-live-duck").checked = c.live?.duck !== false;
+  $("#cfg-live-default-mic").checked = c.live?.default_mic !== false;
+  document.dispatchEvent(new Event("live-settings"));                                   // the preview (v2/settings-live.js)
   $("#cfg-dest-next-to").checked = c.destination?.next_to_video ?? true;
   $("#cfg-dest-output").checked = c.destination?.output_dir ?? false;
-  const d = c.dubbing || {};
-  $("#cfg-dub-enabled").checked = !!d.enabled; $("#cfg-dub-wsl").checked = !!d.wsl;
-  $("#cfg-dub-command").value = JSON.stringify(d.command || ["python"]); $("#cfg-dub-model").value = d.model || "";
-  $("#cfg-dub-steps").value = d.steps ?? 32;
-  $("#cfg-dub-device").value = ["cuda", "mps", "cpu"].includes(d.device) ? d.device : "auto";
+  const lv = $("#voice-list"); lv.innerHTML = "";             // the voice engines (drawn from [dubbing] if never saved)
+  for (const m of c.voices || []) lv.appendChild(engineRow("voice", m, false));
+  showVoiceRoles({ dubbing: c.dubbing?.engine ?? "", conversation: cv.voice_engine ?? "", fallback: cv.voice_fallback ?? "" });
   showCleanupSummary();
   const lt = $("#transcription-list"); lt.innerHTML = "";
   for (const m of c.transcriptions || []) lt.appendChild(engineRow("transcription", m, m.id === c.active_transcription));
@@ -132,10 +162,16 @@ function showSummaries() {
     projects: [langs.join(", ") || "—", T($("#cfg-proj-order-videos").checked ? "v2.order.videos" : "v2.order.steps").toLowerCase()].join(" · "),
     translation: names("#translator-list"),
     transcription: names("#transcription-list"),
-    dubbing: $("#cfg-dub-enabled").checked ? T("ui.cfg.sum.dub_on", { n: v("#cfg-dub-steps") || 32 }) : T("ui.cfg.sum.off"),
+    dubbing: names("#voice-list"),
     downloads: [$("#cfg-max-height").selectedOptions[0]?.textContent || "", v("#cfg-download-dir")].filter(Boolean).join(" · "),
     layout: T("ui.cfg.sum.layout", { n: Number(v("#cfg-lines")), lines: v("#cfg-lines"), cpl: v("#cfg-cpl") }),
+    conversation: [$("#cfg-conv-keep").checked ? T("ui.cfg.sum.conv_text") : "", $("#cfg-conv-keep-sounds").checked ? T("ui.cfg.sum.conv_sounds") : "",
+                   $("#cfg-conv-voice").checked ? T("ui.cfg.sum.conv_voice") : ""]
+      .filter(Boolean).join(" · ") || T("ui.cfg.sum.conv_nothing"),
+    live: [$("#cfg-live-animation").selectedOptions[0]?.textContent || "", T("ui.cfg.sum.live_size", { size: v("#cfg-live-size") }),
+           $("#cfg-live-colors").selectedOptions[0]?.textContent || ""].filter(Boolean).join(" · "),
     folders: v("#cfg-output-dir") || "—",
+    programs: T("ui.cfg.sum.programs", { hour: v("#cfg-tr-hour") || 0, n: Number(v("#cfg-tr-hour")) || 0 }),
     app: [Number(v("#cfg-idle")) ? T("ui.cfg.sum.idle", { n: v("#cfg-idle") }) : T("ui.cfg.sum.no_idle"),
           $("#cfg-notify-button").checked ? T("ui.cfg.sum.notify") : "", $("#cfg-feedback-button").checked ? T("ui.cfg.sum.feedback") : ""].filter(Boolean).join(" · "),
   };
@@ -179,7 +215,7 @@ async function offerClaudeCode() {
 }
 
 function engineRow(kind, m, active) {
-  const el = document.getElementById(kind === "transcription" ? "tpl-transcription" : "tpl-translator").content.firstElementChild.cloneNode(true);
+  const el = document.getElementById(`tpl-${kind}`).content.firstElementChild.cloneNode(true);
   translatePage(el);
   for (const field of el.querySelectorAll("[data-field]")) {
     const k = field.dataset.field;
@@ -191,12 +227,20 @@ function engineRow(kind, m, active) {
   const title = () => { el.querySelector("[data-role=title]").textContent = readEngine(el).name || readEngine(el).id || T("ui.eng.unnamed"); };
   title();
   for (const f of el.querySelectorAll("[data-field=id], [data-field=name]")) f.addEventListener("input", title);
-  el.querySelector("[data-action=default]").addEventListener("click", () => setDefault(el));
+  el.querySelector("[data-action=default]")?.addEventListener("click", () => setDefault(el));
   el.querySelector("[data-action=delete]").addEventListener("click", () => {
     const list = el.parentElement;
     el.remove();
-    showDefault(list);                                   // the default deleted: the first one takes its place
+    if (kind === "voice") showVoiceRoles();
+    else showDefault(list);                              // the default deleted: the first one takes its place
   });
+  if (kind === "voice") {                               // the fields of its type only; who does what follows its id and name
+    const type = el.querySelector("[data-field=type]");
+    const fields = () => { for (const f of el.querySelectorAll("[data-for]")) f.hidden = f.dataset.for !== type.value; };
+    fields();
+    type.addEventListener("change", () => { fields(); showVoiceRoles(); });
+    for (const f of el.querySelectorAll("[data-field=id], [data-field=name]")) f.addEventListener("change", () => showVoiceRoles());
+  }
   el.classList.toggle("is-default", active);
   el.querySelector("[data-action=test]").addEventListener("click", async (ev) => {
     const feedback = el.querySelector("[data-role=feedback]");
@@ -208,6 +252,38 @@ function engineRow(kind, m, active) {
     finally { ev.target.disabled = false; }
   });
   return el;
+}
+
+/* Who does what among the voice engines: the dubbing (an OmniVoice only: it fits a voice to the length of each
+   subtitle; or none), the Conversation and its fallback (any). The choices follow the list (an engine renamed,
+   added, deleted); `wanted`: the saved ones, at the start. Each card says what it does. */
+function showVoiceRoles(wanted) {
+  const engines = [...document.querySelectorAll("#voice-list .engine")].map((el) => ({ el, ...readEngine(el) })).filter((e) => e.id);
+  const roles = [["#cfg-voice-dubbing", "dubbing", (e) => e.type === "omnivoice", "ui.cfg.voice_no_dubbing"],
+                 ["#cfg-voice-conversation", "conversation", () => true, "ui.cfg.voice_none"],
+                 ["#cfg-voice-fallback", "fallback", () => true, "ui.cfg.voice_none"]];
+  const chosen = {};
+  for (const [sel, role, fits, none] of roles) {
+    const s = $(sel);
+    const keep = wanted ? wanted[role] : s.value;
+    s.innerHTML = "";
+    s.append(new Option(T(none), ""));
+    for (const e of engines.filter(fits)) s.append(new Option(e.name || e.id, e.id));
+    s.value = engines.some((e) => e.id === keep && fits(e)) ? keep : "";
+    chosen[role] = s.value;
+  }
+  for (const e of engines) {
+    const badges = e.el.querySelector("[data-role=roles]");
+    badges.innerHTML = "";
+    for (const [role, key] of [["dubbing", "ui.cfg.voice_badge_dubbing"], ["conversation", "ui.cfg.voice_badge_conversation"],
+                               ["fallback", "ui.cfg.voice_badge_fallback"]]) {
+      if (chosen[role] !== e.id) continue;
+      const b = document.createElement("span");
+      b.className = `badge voice-badge ${role === "fallback" ? "" : "ok"}`;
+      b.textContent = T(key);
+      badges.append(b, " ");
+    }
+  }
 }
 
 /* The default engine of a list: the one used when a project chooses none. Its card carries the label, the others the
@@ -247,7 +323,7 @@ function readEngines(sel) {
     const m = readEngine(el);
     if (!m.id) throw new Error(T("ui.cfg.id_required"));
     if (list.some((x) => x.id === m.id)) throw new Error(T("ui.cfg.duplicate_id", { id: m.id }));
-    if (el.querySelector("[data-field=active]").checked) active = m.id;
+    if (el.querySelector("[data-field=active]")?.checked) active = m.id;
     list.push(m);
   }
   return [list, active || list[0]?.id || null];
@@ -268,6 +344,11 @@ async function save() {
                     min_duration: Number($("#cfg-dmin").value), split_pause: Number($("#cfg-pause").value), min_gap: (c.subtitles || {}).min_gap ?? 0.08,
                     reading_cps: Number($("#cfg-cps").value) };
     c.cleanup = readCleanup();
+    const hosts = (sel) => $(sel).value.split(/[\s,;]+/).map((x) => x.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "")).filter(Boolean);
+    c.transcripts = { ...(c.transcripts || {}), sites: hosts("#cfg-tr-sites"), peertube: hosts("#cfg-tr-peertube"),
+                      max_work_min: Number($("#cfg-tr-max").value) || 0, max_duration_min: undefined, per_hour: Number($("#cfg-tr-hour").value) || 0,
+                      per_day: Number($("#cfg-tr-day").value) || 0, cache_days: Number($("#cfg-tr-cache-days").value) || 0,
+                      cache_mb: Number($("#cfg-tr-cache-mb").value) || 0 };
     c.target_languages = readLanguages();
     const pause = $("#cfg-proj-pause").value;
     c.projects = { ...(c.projects || {}), order: $("#cfg-proj-order-videos").checked ? "videos" : "steps", dubbing: $("#cfg-proj-dubbing").checked,
@@ -276,17 +357,25 @@ async function save() {
     if ($("#cfg-proj-review-auto").checked) c.projects.review_auto = true; else delete c.projects.review_auto;   // absent: every fix is decided
     if (pause === "on") c.projects.pause = true; else delete c.projects.pause;                 // absent: only before a paid model
     if ($("#cfg-proj-mkv").checked) delete c.projects.mkv; else c.projects.mkv = false;      // absent: the MKV
+    if ($("#cfg-proj-audio-output").value === "mka") c.projects.audio_output = "mka"; else delete c.projects.audio_output;
+    if ($("#cfg-proj-audio-text").checked) delete c.projects.audio_text; else c.projects.audio_text = false;
     c.destination = { next_to_video: $("#cfg-dest-next-to").checked, output_dir: $("#cfg-dest-output").checked };
-    c.dubbing = { ...(c.dubbing || {}), enabled: $("#cfg-dub-enabled").checked, wsl: $("#cfg-dub-wsl").checked,
-                  command: JSON.parse($("#cfg-dub-command").value || '["python"]'), model: $("#cfg-dub-model").value.trim(),
-                  steps: Number($("#cfg-dub-steps").value) || 32, device: $("#cfg-dub-device").value };
+    c.conversation = { ...(c.conversation || {}), keep: $("#cfg-conv-keep").checked, keep_sounds: $("#cfg-conv-keep-sounds").checked,
+                       voice: $("#cfg-conv-voice").checked, other_voice: $("#cfg-conv-other-voice").value,
+                       voice_engine: $("#cfg-voice-conversation").value, voice_fallback: $("#cfg-voice-fallback").value };
+    c.live = { ...(c.live || {}), keep: $("#cfg-live-keep").checked, window: liveWindow(),
+               say_others: $("#cfg-live-say-others").checked, others_voice: $("#cfg-live-others-voice").value,
+               others_toggle: $("#cfg-live-others-toggle").checked, duck: $("#cfg-live-duck").checked,
+               default_mic: $("#cfg-live-default-mic").checked };
+    [c.voices] = readEngines("#voice-list");
+    c.dubbing = { ...(c.dubbing || {}), engine: $("#cfg-voice-dubbing").value };     // its command, model…: from that engine
     [c.transcriptions, c.active_transcription] = readEngines("#transcription-list");
     [c.translators, c.active_translator] = readEngines("#translator-list");
     config = await api("PUT", "/api/config", c);
     fillSettings();
     msg.textContent = T("ui.cfg.saved");
     savedState = formState();                            // saved: back to the page (an error keeps the Settings open)
-    location.href = "/";
+    location.href = BACK;
   } catch (err) { msg.textContent = T("log.error", { error: err.message }); }
 }
 
@@ -327,6 +416,52 @@ async function cleanNow(ev) {
   finally { ev.target.disabled = false; }
 }
 
+/* Video calls and listening, « Subtitles on top »: the settings of the window as the page shows them (saved, and drawn
+   by the preview, v2/settings-live.js, before they are). */
+function liveWindow() {
+  return { animation: $("#cfg-live-animation").value, size: Number($("#cfg-live-size").value), colors: $("#cfg-live-colors").value,
+           opacity: Number($("#cfg-live-opacity").value) / 100, linger_s: Number($("#cfg-live-linger").value),
+           original: $("#cfg-live-original").checked, mine: $("#cfg-live-mine").checked, controls: $("#cfg-live-controls").checked };
+}
+window.liveWindowSettings = liveWindow;
+function showLiveOpacity() { $("#cfg-live-opacity-value").textContent = `${$("#cfg-live-opacity").value} %`; }
+
+
+/* Conversation, On the disk: the sounds kept by every conversation (in the output folder saved), their folder opened,
+   all of them to the recycle bin in two clicks (the texts stay; the conversation going on is left alone). At once,
+   not with Save. */
+let convSounds = null, convSure = false;
+async function showConversationSounds() {
+  const summary = $("#conv-sounds-summary"), trash = $("#btn-conv-sounds-trash");
+  try {
+    convSounds = await api("GET", "/api/conversation/sounds");
+    summary.textContent = convSounds.conversations
+      ? T("ui.cfg.conv_sounds_sum", { n: convSounds.conversations, size: formatBytes(convSounds.bytes) }) : T("ui.cfg.conv_no_sounds");
+    $("#conv-sounds-path").textContent = convSounds.folder;
+    trash.hidden = !convSounds.conversations;
+  } catch (err) { summary.textContent = err.message; trash.hidden = true; }
+  $("#conv-sounds-help").hidden = trash.hidden;          // the help of the button, gone with it (it stayed alone)
+  convSure = false;
+  trash.querySelector("span").textContent = T("ui.cfg.conv_trash");
+  $("#btn-conv-sounds-cancel").hidden = true;
+}
+
+async function trashConversationSounds(ev) {
+  const button = ev.currentTarget, feedback = $("#conv-sounds-feedback");
+  if (!convSure) {                                       // first click: what exactly goes
+    convSure = true;
+    button.querySelector("span").textContent = T("ui.cfg.conv_trash_confirm", { n: convSounds.conversations, size: formatBytes(convSounds.bytes) });
+    $("#btn-conv-sounds-cancel").hidden = false;
+    return;
+  }
+  button.disabled = true; feedback.textContent = T("ui.cfg.cleaning");
+  try {
+    const r = await api("POST", "/api/conversation/sounds/trash", {});
+    feedback.textContent = r.left ? T("ui.cfg.conv_trash_left", { n: r.trashed, left: r.left }) : T("ui.cfg.conv_trashed", { n: r.trashed });
+  } catch (err) { feedback.textContent = T("ui.failed", { error: err.message }); }
+  finally { button.disabled = false; showConversationSounds(); }
+}
+
 /* The folder of the settings and the history: moved at once (not with Save), after a confirmation; a folder that
    already holds settings is offered to be used instead. The page is filled again from the settings now in use. */
 async function showDataDir() {
@@ -360,11 +495,15 @@ async function moveDataDir(ev) {
 }
 
 // --- the page ---
-/* Back to where one came from (the page of the four steps), after asking if changes would be lost. */
+/* Where Save, Cancel and « Back » lead: the page that opened the Settings (`?back=conversation`: the Conversation tab,
+   its start screen as it was left), the page of the four steps otherwise. */
+const BACK = { conversation: "/static/v2/conversation.html" }[new URLSearchParams(location.search).get("back")] || "/";
+
+/* Back to where one came from, after asking if changes would be lost. */
 function leave() {
   if (formState() !== savedState && !confirm(T("ui.cfg.discard"))) return;
   savedState = formState();
-  location.href = "/";
+  location.href = BACK;
 }
 
 (async () => {
@@ -387,6 +526,13 @@ function leave() {
     $("#transcription-list").appendChild(engineRow("transcription", { id: "", name: "", url: "", key: "" }, false));
     showDefault($("#transcription-list"));
   });
+  $("#btn-add-voice").addEventListener("click", () => {
+    const n = $("#voice-list").children.length + 1;
+    $("#voice-list").appendChild(engineRow("voice", { id: `voice-${n}`, name: "", type: "omnivoice", command: ["python"], model: "k2-fsa/OmniVoice",
+                                                      device: "auto", steps: 32, conversation_steps: 16 }, false));
+    showVoiceRoles();
+  });
+  for (const sel of ["#cfg-voice-dubbing", "#cfg-voice-conversation", "#cfg-voice-fallback"]) $(sel).addEventListener("change", () => showVoiceRoles());
   $("#btn-add-translator").addEventListener("click", () => {
     $("#translator-list").appendChild(engineRow("translator", { id: "", name: "", type: "openai", model: "", url: "", key: "" }, false));
     showDefault($("#translator-list"));
@@ -400,8 +546,15 @@ function leave() {
   });
   $("#form-settings").addEventListener("submit", (e) => e.preventDefault());   // Enter in a field: nothing sent
   $("#btn-save-settings").addEventListener("click", save);
-  $("#btn-cancel-settings").addEventListener("click", () => { savedState = formState(); location.href = "/"; });   // changes dropped
+  $("#btn-cancel-settings").addEventListener("click", () => { savedState = formState(); location.href = BACK; });   // changes dropped
   $("#btn-clean").addEventListener("click", cleanNow);
+  showConversationSounds();
+  $("#btn-conv-sounds-trash").addEventListener("click", trashConversationSounds);
+  $("#cfg-live-opacity").addEventListener("input", showLiveOpacity);
+  $("#btn-conv-sounds-cancel").addEventListener("click", () => { $("#conv-sounds-feedback").textContent = ""; showConversationSounds(); });
+  $("#btn-conv-sounds-open").addEventListener("click", () => {
+    if (convSounds) api("POST", "/api/open", { path: convSounds.folder }).catch((err) => { $("#conv-sounds-feedback").textContent = err.message; });
+  });
   showDataDir();
   $("#btn-cfg-data-dir").addEventListener("click", async () => {
     const path = await choosePath("data_folder", $("#cfg-data-dir").value.trim());
@@ -416,6 +569,7 @@ function leave() {
   $("#cfg-proj-replace").addEventListener("change", (e) => {     // the original video goes to the recycle bin: asked first
     if (e.target.checked && !confirm(T("v2.dub.replace_confirm"))) e.target.checked = false;
   });
+  $("#back-link").href = BACK;
   $("#back-link").addEventListener("click", (e) => { e.preventDefault(); leave(); });
   addEventListener("beforeunload", (e) => { if (formState() !== savedState) e.preventDefault(); });
   const headerHeight = () => {                            // sticky header (wide screens): the bar of the form goes under it
@@ -431,4 +585,5 @@ function leave() {
     document.title = `${T("ui.settings")} · dl-sub-dub`;
     headerHeight();
   })).catch(() => {}).finally(() => { window.pageReady(); headerHeight(); });   // shown with its header (boot.js)
+  import("/static/v2/agents.js").then((m) => m.mountPrograms($("#programs-root"))).catch(() => {});   // Other programs
 })();

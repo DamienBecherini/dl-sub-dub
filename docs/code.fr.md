@@ -11,9 +11,9 @@ comment il s'arrête et reprend, et pourquoi il est construit ainsi.**
 
 ---
 
-Environ 12 000 lignes de Python dans [`subtitles/`](../subtitles/), aucune dépendance hors de la bibliothèque standard
-pour le service lui-même (le SDK Claude et l'environnement de doublage sont facultatifs), une page d'environ 4 000
-lignes de JavaScript sans étape de build, et environ 620 tests qui tournent sans serveur de transcription, sans modèle
+Plus de 18 000 lignes de Python dans [`subtitles/`](../subtitles/), aucune dépendance hors de la bibliothèque standard
+pour le service lui-même (le SDK Claude et l'environnement de doublage sont facultatifs), une page de plus de 5 000
+lignes de JavaScript sans étape de build, et plus de 800 tests qui tournent sans serveur de transcription, sans modèle
 et sans réseau, avec un lint ruff, à chaque push et à chaque pull request
 ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
 
@@ -92,10 +92,10 @@ font que traduire une commande ou une requête HTTP en appels au gestionnaire.
 | `source.py` | yt-dlp (y compris via WSL) et ffmpeg : informations, nom du fichier (titre coupé à ce qu'un disque accepte, `name_template`), téléchargement annulable tout de suite ou mis en pause, extraction de l'audio. |
 | `tracks.py` | Ce qu'un site propose pour une vidéo (résumé de `yt-dlp -J` : hauteurs, pistes audio d'origine, doublées ou doublées par IA, sous-titres), les pistes choisies pour son téléchargement, et celles ajoutées ensuite sans la retélécharger. Le code de langue d'une piste vient du site et nomme un fichier : seul un code simple est accepté (`is_language`). |
 | `transcription.py`, `local_transcription.py` | Client du serveur de transcription (mots horodatés) ; serveur local lancé à la demande. |
-| `segmentation.py`, `formats.py` | Des mots aux sous-titres lisibles ; SRT et WebVTT. |
+| `segmentation.py`, `formats.py` | Des mots aux sous-titres lisibles ; SRT et WebVTT ; le texte seul d'un son (ses sous-titres sans les temps). |
 | `review.py`, `glossary.py` | Relecture IA des noms propres, validée par l'utilisateur, commune au projet ; quelle relecture un projet demande (`review.mode`) et quel modèle relit (`review.engine` : n'importe quel traducteur). |
 | `corrections.py` | Relecture IA complète d'une vidéo : chaque sous-titre lu dans l'ordre, les lignes à corriger proposées (`review`), décidées (`decide`) et appliquées aux mots de la transcription en mémoire avant le découpage (`apply`) ; `corrections.json` dans le dossier de travail. Les sûres acceptées sans question quand le projet le demande (`accept_sure`, comme `review.accept_sure` pour les noms), listées (`applied_alone`) et annulées (`take_back`). |
-| `translation.py`, `estimation.py` | Traduction par morceaux numérotés (modèle local, API Claude, Claude Code de la machine sur l'abonnement de l'utilisateur, API compatible OpenAI) ; coût avant de dépenser. |
+| `translation.py`, `estimation.py` | Traduction par morceaux numérotés (modèle local, API Claude, Claude Code de la machine sur l'abonnement de l'utilisateur, API compatible OpenAI), et une réponse JSON d'une forme donnée par n'importe lequel d'entre eux (`complete(schema=…)`, `parse_json`) ; coût d'une traduction et d'une relecture IA avant de dépenser. |
 | `dubbing.py`, `dubbing_worker.py`, `muxing.py` | Doublage dans un environnement Python séparé (la référence de voix d'une phrase courte complétée seulement par des répliques de la même voix, `reference_lines`, reconnue par des vecteurs de locuteur sur au moins 0,5 s de voix, `speaker_bounds`) ; MKV multipiste, la pochette jointe. La voix séparée du fond (demucs) est faite une fois par vidéo, dans `dubbing/separation`, et partagée par les langues doublées ; elle part quand toutes les voix demandées sont faites (`dubbing.clear_temporary`). Chaque phrase générée est écrite aussitôt (`dubbing/sentences-<langue>`) : un doublage arrêté les reprend (voir [Arrêter, tout de suite](#arrêter-tout-de-suite)). |
 | `project/` | Le modèle de projet et la machine à états de ses étapes, ses réglages, ses étapes, les règles de ce qu'on peut faire maintenant, son fichier, et ce que fait un choix de l'utilisateur (`choices.py` : les étapes cochées avec ce dont elles ont besoin, jusqu'où va le travail, les réglages écrits comme le travail les attend ; ni disque, ni service). |
 | `web/tasks.py` | La file : une tâche à la fois, sauf les traductions en parallèle par une API. |
@@ -105,19 +105,29 @@ font que traduire une commande ou une requête HTTP en appels au gestionnaire.
 | `web/runs.py` | Un projet en cours : le projet plus ce qui ne vit que pendant que le service tourne (état, phase, carte graphique, le signal de ses changements). |
 | `web/observed.py`, `web/card.py`, `web/last_project.py` | Ce que le disque montre fait, et ce qu'un fichier dit de lui-même ; la carte graphique d'un projet ; le dernier projet proposé au démarrage suivant. |
 | `web/server.py`, `web/router.py` | Les vérifications de chaque requête et sa réponse ; le routage (`@route`, `Request`). `http.server` de la bibliothèque standard. |
-| `web/routes/` | Les routes, un fichier par famille d'adresses : `pages.py`, `projects.py`, `videos.py` (une vidéo seule, dossiers, adresses, fichiers déposés), `system.py` (carte graphique, nettoyage, yt-dlp, boîtes de dialogue, test d'un moteur). |
+| `web/remote.py` | L'onglet Conversation seul, pour un autre appareil (un téléphone, par un mandataire : docs/phone.fr.md) : les réglages `[web]` `listen`, `only`, `names` et `proxies` vérifiés au démarrage (`access`), puis interrogés par `server.py` à chaque requête : quelle adresse peut se connecter et avec quel utilisateur connecté (`client_refused`), sous quels noms (`host_ok`, `origin_ok`), pour quelles routes (`allowed_path`). Par défaut, cette machine seulement et tout. |
+| `docker/` (racine du dépôt) | Le même onglet Conversation seul dans un conteneur : un Dockerfile et deux fichiers compose, à côté de Tailscale ou derrière un mandataire à soi. Aucun code du service. |
+| `web/routes/` | Les routes, un fichier par famille d'adresses : `pages.py`, `projects.py`, `videos.py` (une vidéo seule, dossiers, adresses, fichiers déposés), `system.py` (carte graphique, nettoyage, yt-dlp, boîtes de dialogue, test d'un moteur) ; `conversation.py`, `live.py` et `transcripts.py` : voir leurs lignes. |
 | `web/service.py`, `web/desktop.py` | Ce que les routes partagent (`manager`, le téléchargement d'une playlist, l'inventaire d'un dossier, l'état de santé) ; les boîtes de dialogue et l'ouverture d'un fichier sur la machine. |
-| `app.py`, `icons/` | L'application : la page dans une fenêtre (pywebview), le service démarré sans console et arrêté quand la fenêtre se ferme et que son travail est fini, une seule fenêtre à la fois, le raccourci (menu Démarrer de Windows, entrée de menu de Linux). |
+| `app.py`, `icons/` | L'application : la page dans une fenêtre (pywebview), le service démarré sans console et arrêté quand la fenêtre se ferme et que son travail est fini, une seule fenêtre à la fois, le raccourci (menu Démarrer de Windows, entrée de menu de Linux) ; la taille et la place d'une fenêtre gardées (aussi celles des sous-titres, overlay.py). |
+| `transcripts/` | Le texte d'une vidéo pour d'autres programmes (contrat dans la [référence](reference.fr.md#pour-dautres-programmes--le-texte-dune-vidéo)) : les codes stables du contrat (`errors.py`), les adresses acceptées (`addresses.py` : sites permis, PeerTube réécrit, noms résolus et refusés s'ils ne sont pas publics), un jeton nommé par client (`tokens.py` : la valeur dans un fichier, l'empreinte SHA-256 gardée), le cache, le journal et le quota compté d'après lui (`store.py`), les sous-titres d'un site lus et donnés une fois (`lines.py`), yt-dlp sans les comptes ni les options de l'utilisateur (`site.py`). Pas de service : testé seul. |
+| `voices.py` | Les moteurs de voix (Réglages › Moteurs › Voix) : la liste, qui fait quoi (le doublage, la Conversation et son secours), tirés de la table `[dubbing]` tant que la liste n'est pas enregistrée, puis cette table remplie depuis le moteur du doublage (à chaque lecture des réglages). |
+| `web/voice.py`, `voice_worker.py` | La voix traduite d'une conversation : `voice_worker.py` lancé dans l'environnement de chaque moteur de voix de la Conversation (le premier, puis son secours, `voices.chain` ; les moteurs d'un même environnement partagent un programme) et gardé pour toute la conversation (OmniVoice sur la carte, Pocket TTS sur le processeur, seul ou quand le premier ne peut pas), une phrase à la fois, l'empreinte de chaque voix gardée. |
+| `web/conversation.py`, `web/routes/conversation.py`, `web/static/v2/conversation.js`, `modes.js` | L'onglet Conversation : une conversation à la fois, chaque tour (le son enregistré par la page) converti, transcrit, traduit avec les tours d'avant, écrit dans son .txt ; elle se termine d'elle-même après `[conversation] idle_end_min` sans tour, ou quand sa page est fermée ; son texte gardé est alors confié à une commande (`hand_to`), et le dossier temporaire de sa voix traduite supprimé deux minutes après la fin (`WORK_KEPT_S`) ; ses routes ; sa page, et les onglets de la page (Vidéos et fichiers, Conversation, Visio et écoute). |
+| `live_audio.py`, `live_translation.py`, `web/live.py`, `web/live_voice.py`, `web/routes/live.py`, `web/static/v2/live.js`, `web/live_window.py`, `overlay.py`, `web/static/v2/live-subtitles*`, `web/static/v2/settings-live.js`, `live_mic.py`, `live_duck.py`, `process_loopback.py` | L'onglet Visio et écoute : le son d'un micro et d'une sortie de l'ordinateur (SoundCard, facultatif), le son des autres retiré du micro (l'annulation d'écho de WebRTC, pywebrtc-audio, facultatif), coupé en phrases aux silences ; la traduction de chaque phrase, avec Claude Code un `claude` gardé ouvert par sens et sa relève ; une écoute à la fois, chaque source transcrite puis traduite dans l'ordre, son .txt ; les voix traduites (`web/live_voice.py`) : la vôtre dite avec votre voix clonée dans le câble virtuel, fait micro par défaut de Windows pendant ce temps (`live_mic.py`) ; la leur dite dans votre casque pendant que la visio est baissée (`live_duck.py`, Windows) et tenue hors de ce qui est écouté (`process_loopback.py` : le son de l'ordinateur sans celui de ce programme, Windows) ; ses routes et ses événements ; sa page, et ses sous-titres dans une petite fenêtre gardée au premier plan : la vue (live-subtitles-view.js : la page à elle, la fenêtre d'image dans l'image dessinée par live.js, l'aperçu des Réglages), ses réglages et le programme de la fenêtre que lance le service (web/live_window.py ; overlay.py : dessinée par Qt, sans cadre, transparente ; son Animator dit ce que montre chaque phrase à un instant). Une écoute d'essai (le service lancé avec `DL_SUB_DUB_LIVE_RECORD=<dossier>`, la page le dit) y garde le son de chaque source tel que reçu, ses blocs (niveau, bruit, seuil) et ce que devient chaque phrase, pour vérifier le découpage sur ce qui a vraiment été dit. |
+| `web/transcript_jobs.py`, `web/routes/transcripts.py`, `web/static/v2/agents.js` | Les demandes des autres programmes : leurs états, leur travail dans un fil à eux, le tour qu'elles partagent avec la file (`TaskQueue.hold`, `release`), leur arrêt ; leurs routes (jeton, contrat) et celles de la page (`/api/agents`), dessinées par `agents.js` : le bandeau pendant qu'une demande travaille, et Réglages › Autres programmes. |
 | `mcp_server.py` | Serveur MCP (stdio, JSON-RPC écrit à la main, bibliothèque standard) : des outils par-dessus l'API pour un assistant IA (`TOOLS`, `project_brief`), dont sa propre relecture d'une vidéo (`get_subtitles`, `propose_corrections` : `corrections.propose`, les mêmes garde-fous que pour la réponse d'un modèle). |
 | `cancellation.py` | L'annulation : un jeton qu'on interroge (`cancelled()`, entre deux morceaux de travail) et auquel s'abonne ce qui attend un programme ou une connexion (yt-dlp, le programme de doublage, la requête de transcription), prévenu à l'instant où Arrêter est demandé. |
 | `config.py`, `i18n.py`, `states.py`, `steps.py` | Réglages en couches, messages en anglais et en français, états en `StrEnum`, étapes constatées sur le disque. |
-| `media.py`, `folder.py` | Ce que contient un fichier vidéo (ffprobe : image, pistes audio et sous-titres, l'adresse d'où il vient) et sa vignette ; les vidéos d'un dossier. |
+| `media.py`, `folder.py` | Ce que contient un fichier vidéo ou audio (ffprobe : image, pistes audio avec leur débit, pistes de sous-titres, l'adresse d'où il vient) et sa vignette ; les vidéos et les sons d'un dossier. |
 | `gpu.py` | La carte graphique partagée par un modèle de traduction local et le doublage : ensemble ou l'un après l'autre, et la vérification qui la mesure. |
 | `space.py`, `cleanup.py` | Place libre vérifiée avant un téléchargement ou un MKV ; nettoyage du dossier de travail. |
 | `ytdlp.py` | L'âge de yt-dlp et sa mise à jour à la demande. |
 | `language.py`, `function_words/` | Les codes et les noms de langue ; la langue d'une transcription trouvée par ses mots courants (une liste par langue, un fichier chacune ; celles de l'utilisateur dans le dossier `function_words` du dossier des réglages), si une transcription ressemble seulement à sa langue (`doubt`), la question posée à un modèle, et `python -m subtitles.language` pour mesurer un texte contre les listes. |
 | `data_location.py` | Le dossier des données de l'utilisateur (réglages, historique, vitesses, dernier projet, listes de mots courants) déplacé à l'endroit de son choix : copié, vérifié, puis supprimé ; `location.json` le nomme. |
 | `web/dlprogress.py`, `web/playlist.py`, `web/idle.py` | Les lignes de yt-dlp transformées en progression ; une playlist entière téléchargée ; l'arrêt après une heure sans activité, ou une fois la fenêtre de l'application fermée (`leave`). |
+| `web/__main__.py`, `web/single.py` | `python -m subtitles.web` (port, `--open`, `--idle`, les jetons des autres programmes : `--token-add`, `--token-remove`, `--tokens`) ; un seul service à la fois sur un dossier de données : `service.lock`, un second service refuse de démarrer et nomme le premier. |
+| `web/timing.py` | La durée restante d'un travail : la vitesse observée pour chaque passage (préparation, traduction, doublage), retenue d'une session à l'autre (`speeds.json`), sinon celle de la configuration. |
 
 ## Le modèle de projet
 
@@ -463,10 +473,12 @@ décorateur `@route`, une `Request` avec des aides JSON, une vérification de l'
 rebinding DNS) et de l'en-tête `Origin` à chaque modification (contre un autre site qui écrirait dans l'API), et de `Sec-Fetch-Site`
 (une requête que le navigateur dit faite par un autre site est refusée) ; le détail est dans [SECURITY.fr.md](../SECURITY.fr.md). *Pourquoi pas de framework ?* Le service est installé par des gens qui ne sont pas développeurs,
 parfois par un agent IA : sans dépendance, rien ne casse à l'installation, et l'API se lit route par route : un
-fichier par famille d'adresses dans [`web/routes/`](../subtitles/web/routes/) (pages, projets, vidéos, système), ce
-qu'elles partagent dans `web/service.py`. Il n'écoute que sur `127.0.0.1` et s'arrête de lui-même après une heure sans activité.
+fichier par famille d'adresses dans [`web/routes/`](../subtitles/web/routes/) (pages, projets, vidéos, système, conversation, visio, transcriptions), ce
+qu'elles partagent dans `web/service.py`. Par défaut, il n'écoute que sur `127.0.0.1` et s'arrête de lui-même après une
+heure sans activité (`[web] idle_min`) ; `[web] listen` avec `only = "conversation"` ouvre l'onglet Conversation seul à
+un mandataire ([`web/remote.py`](../subtitles/web/remote.py)).
 
-Deux pages :
+Les pages :
 
 - **La page** (`/`, [`web/static/v2/`](../subtitles/web/static/v2/) ; `/v2` aussi, pour les anciens favoris) : une liste
   ([`workshop.js`](../subtitles/web/static/v2/workshop.js)), chaque vidéo avec ses cases d'étapes, ses Informations
@@ -478,12 +490,19 @@ Deux pages :
 - **Les réglages** (`/settings`, [`settings.html`](../subtitles/web/static/settings.html) et
   [`settings.js`](../subtitles/web/static/settings.js)) : un formulaire en JavaScript simple, enregistré d'un coup
   (`PUT /api/config`, qui refuse une clé en clair) ; le moteur par défaut de chaque liste porte une étiquette. Ses champs
-  sont rangés en catégories, comme les réglages d'un téléphone (Nouveaux projets, Traduction, Transcription, Doublage,
-  Téléchargements, Mise en forme des sous-titres, Dossiers et nettoyage, Application) : une liste avec la valeur de
+  sont rangés en catégories, comme les réglages d'un téléphone (en quatre groupes. Vidéos et fichiers : Nouveaux projets,
+  Téléchargements, Mise en forme des sous-titres, Autres programmes ; Conversation et visio : Conversation, Visio et
+  écoute ; Moteurs : Transcription, Traduction, Voix ; Général : Dossiers et nettoyage, Application) : une liste avec la valeur de
   chacune en une ligne, une page chacune (côte à côte sur un ordinateur), la page dans le # de l'adresse. Nouveaux
   projets écrit `[projects]` des réglages (ordre, Doublage coché, pause, relecture, MKV, MKV à la place de la vidéo),
   ce avec quoi un projet démarre : écrit dans le projet quand la page le crée (`project/settings.py`, `starting` ; la
   route `POST /api/projects`), pour que le travail fasse ce que la page affiche.
+- **Les deux autres onglets**, chacun une page à lui sous les mêmes onglets (`ModeFrame` dans `modes.js` : Vidéos et
+  fichiers, Conversation, Visio et écoute) : [`conversation.html`](../subtitles/web/static/v2/conversation.html) avec
+  `conversation.js`, qu'un téléphone peut installer sur son écran d'accueil (`conversation.webmanifest`, deux icônes
+  PNG ; `manifest-src 'self'` dans la politique de sécurité du contenu de `server.py`) et que `/` donne quand c'est le
+  seul onglet servi (`[web] only`, `routes/pages.py`) ; [`live.html`](../subtitles/web/static/v2/live.html) avec
+  `live.js`, ses sous-titres aussi dans une page à eux (`live-subtitles.html`).
 
 ```mermaid
 flowchart LR
@@ -494,6 +513,8 @@ flowchart LR
   main --> notify["notify.js<br/><i>notifications du navigateur</i>"]
   header --> feedback["feedback.js<br/><i>Donner mon avis</i>"]
   main --> ytdlp["ytdlp.js<br/><i>âge, mise à jour</i>"]
+  main --> agents["agents.js<br/><i>demandes des autres programmes</i>"]
+  main --> modes["modes.js<br/><i>les onglets</i>"]
   main --> workshop["workshop.js<br/><i>réglages du projet, la liste, ses lignes</i>"]
   workshop --> select["select.js<br/><i>vidéos, projet, son dossier</i>"]
   workshop --> info["info.js<br/><i>ce que contient un fichier</i>"]
@@ -574,11 +595,12 @@ flowchart LR
   libérée, modèle à relancer, attente de l'utilisateur) ne vit que pendant que le service tourne : après un
   redémarrage, la carte est regardée à nouveau, rien n'est relu d'un fichier.
 
-**Les feuilles de style.** `style.css` (couleurs, boutons, cartes, partagée avec les Réglages), puis cinq fichiers de
+**Les feuilles de style.** `style.css` (couleurs, boutons, cartes, partagée avec les Réglages), puis six fichiers de
 la page, chargés dans cet ordre : [`page.css`](../subtitles/web/static/v2/page.css) (l'en-tête, la barre de Lancer, les
 menus, les messages), `project.css` (le projet, ses réglages, l'ajout de vidéos, les éléments de formulaire),
-`list.css` (la liste, détaillée et compacte, les cartes d'un téléphone), `line.css` (une ligne dépliée : ses onglets)
-et `dialogs.css` (les fenêtres). Elles sont écrites avec l'imbrication de CSS (une règle dans une autre s'applique à
+`list.css` (la liste, détaillée et compacte, les cartes d'un téléphone), `line.css` (une ligne dépliée : ses onglets),
+`dialogs.css` (les fenêtres) et `modes.css` (les onglets au-dessus de la page). Les autres onglets ajoutent
+`conversation.css` et `live.css` ; les sous-titres par-dessus ont `live-subtitles.css`. Elles sont écrites avec l'imbrication de CSS (une règle dans une autre s'applique à
 ce qu'elle contient), que les navigateurs lisent depuis 2023 : les variantes d'une partie pour un téléphone ou un
 écran tactile sont dans sa règle, à côté de ce qu'elles changent. Pas de préprocesseur : rien à construire, comme pour
 les scripts.
@@ -633,7 +655,8 @@ temps en temps laisse une trace.
 [Playwright](https://playwright.dev/python/) et cliquent comme un utilisateur : `pip install ".[ui]"`, puis `pytest`
 comme d'habitude. Ils prennent le navigateur installé par Playwright (`playwright install chromium`) ou, à défaut, le
 Chrome ou l'Edge de la machine ; sans Playwright ou sans navigateur ils sont sautés, et le reste de la suite n'a besoin
-ni de l'un ni de l'autre. La CI les lance dans un job à part (`page`), avec `PAGE_TESTS=required` : là, un Playwright ou
+ni de l'un ni de l'autre. `PAGE_BROWSER=firefox` les lance plutôt dans le Firefox de la machine (par WebDriver BiDi,
+avec un profil fait pour les tests). La CI les lance dans un job à part (`page`), avec `PAGE_TESTS=required` : là, un Playwright ou
 un navigateur absent fait échouer les tests au lieu de les sauter. La fixture `page` de `tests/conftest.py` donne
 à chaque test une page à lui, en français, et fait échouer le test sur une erreur du code de la page (une exception,
 une erreur dans la console) : la page est ouverte après le service du test et fermée avant son arrêt, sinon une requête

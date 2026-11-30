@@ -44,6 +44,7 @@
 .kind { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted);
   &.address { border-color: var(--accent); color: var(--accent); }
   &.missing { border-color: var(--error-text); color: var(--error-text); }   /* the file is no longer on the disk */
+  &.next-run { border-style: dashed; color: var(--text); }                   /* added during a run: waits for the next one */
 }
 .fold { border: 0; background: none; padding: 0; width: 26px; color: var(--muted); font-size: 22px; line-height: 1; }
 

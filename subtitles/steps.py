@@ -6,11 +6,13 @@ What is done is read from the disk, to survive a restart of the service: a finis
 import json
 from pathlib import Path
 
-from . import corrections, language, review
+from . import corrections, language, review, source
 
 ORDER = ("transcription", "review", "validation", "translation", "dubbing", "mux")
 STOPS = ("validation", "translation", "dubbing", "mux")
 MKV_SUFFIX = ".multi.mkv"
+MKA_SUFFIX = ".multi.mka"                          # the same for a sound: Matroska without picture
+AUDIO_OUTPUTS = ("m4a", "mka")                     # what a sound dubbed gives: its dubbed versions next to it, or one .mka
 
 
 def goes_to(stop: str | None, step: str) -> bool:
@@ -19,7 +21,18 @@ def goes_to(stop: str | None, step: str) -> bool:
 
 
 def mkv_path(video: Path) -> Path:
-    return Path(video).with_name(Path(video).stem + MKV_SUFFIX)
+    """The file with every track next to the video: `<name>.multi.mkv`, `<name>.multi.mka` for a sound."""
+    return Path(video).with_name(Path(video).stem + (MKA_SUFFIX if source.is_audio_file(video) else MKV_SUFFIX))
+
+
+def dubbed_copy(video: Path, target: str) -> Path:
+    """The dubbed version of a sound, next to it: `<name>.<language>.m4a` (players and phones open it as it is)."""
+    return Path(video).with_name(f"{Path(video).stem}.{target}.m4a")
+
+
+def audio_output(value) -> str:
+    """What a sound dubbed gives ("m4a" unless "mka" was chosen)."""
+    return value if value in AUDIO_OUTPUTS else "m4a"
 
 
 def dubbing_file(work: Path, target: str) -> Path:
@@ -90,8 +103,14 @@ def observe(work: Path, video: str | Path, languages: list[str], spoken: str, pe
         reviewed, validated = True, (validated or not (work / review.VIDEO_FILE).is_file()) and not waiting
     voices = dub_targets(languages, spoken, dub)
     made = muxed_languages(work)
-    muxed = (mkv_path(video).is_file() or integration_mark(work).is_file()) and bool(voices) and (
+    final = mkv_path(video).is_file() or integration_mark(work).is_file() or (     # a sound: the .mka, or its dubbed versions
+        source.is_audio_file(video) and bool(voices) and all(dubbed_copy(video, c).is_file() for c in voices))
+    muxed = final and bool(voices) and (
         set(voices) <= set(made) if made is not None else len(voices) == 1)       # an MKV of before: one voice
+    # a sound: the file its "Open the dubbed version" opens (its .mka, otherwise its first dubbed version next to it)
+    heard = next((f for f in [mkv_path(video), *(dubbed_copy(video, c) for c in voices)] if f.is_file()), None) \
+        if source.is_audio_file(video) and muxed else None
     return {"transcribed": (work / "transcription.json").is_file(), "reviewed": reviewed, "validated": validated,
             "translated": bool(targets) and all(_translation_kept(work, video, c) for c in targets),
-            "dubbed": muxed or (bool(voices) and all(dubbing_file(work, c).is_file() for c in voices)), "muxed": muxed}
+            "dubbed": muxed or (bool(voices) and all(dubbing_file(work, c).is_file() for c in voices)), "muxed": muxed,
+            "final": str(heard) if heard else ""}

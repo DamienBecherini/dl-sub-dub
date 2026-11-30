@@ -15,7 +15,7 @@ from collections import ChainMap
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import config, dubbing, estimation, gpu, i18n, review, steps
+from .. import config, dubbing, estimation, gpu, i18n, muxing, review, steps
 from ..project import Event, Item, Project, Stage, StageState, rules, settings, stages, store
 from ..states import RunState, VideoState
 from ..project.choices import stop_for
@@ -105,7 +105,9 @@ class ProjectRun:
         return settings.resolve(cfg if cfg is not None else config.load(), self.project, item)
 
     def items(self) -> list[Item]:
-        return self.project.selected()
+        """The videos of the run: ticked, and in it (Project.run_items): one added or ticked while it goes on waits
+        for the next run."""
+        return [i for i in self.project.selected() if self.project.in_run(i)]
 
     def subtitle_settings(self, cfg: dict | None = None) -> dict:
         """The settings of the Subtitles step as they will apply: the engines chosen, otherwise the active ones; whether a
@@ -125,7 +127,7 @@ class ProjectRun:
                 "pause": s["pause"] is True, "review": review.mode(s["review"]), "review_engine": s["review_engine"] or "",
                 "reviewer": (reviewer or {}).get("id") or "", "reviewer_paid": bool(reviewer) and estimation.pause_by_default(reviewer),
                 "review_auto": bool(s["review_auto"]), "spend_agreed": bool(s["spend_agreed"]),
-                "destination": dict(s["destination"])}
+                "destination": dict(s["destination"]), "audio_text": s["audio_text"] is not False}
 
     def dubbing_settings(self, cfg: dict | None = None) -> dict:
         """The settings of the Dubbing step: the engine of the configuration (available or not), the dubbed language
@@ -148,10 +150,11 @@ class ProjectRun:
                 "translator": (translator or {}).get("name") or (translator or {}).get("id") or "",
                 "test": d.get("gpu_test"), "hooks": bool((d.get("free_gpu") or {}).get("stop")),
                 "wait": self.card.asked}
-        return {"available": available, "enabled": bool(d.get("enabled")), "model": d.get("model") or "", "gpu": card,
+        return {"available": available, "enabled": bool(d.get("enabled")), "model": d.get("model") or "",
+                "engine": muxing.DUB_ENGINE, "gpu": card,
                 "steps": d.get("steps"), "language": (steps.dub_codes(s.get("dub_language")) or [""])[0],
                 "languages": steps.dub_codes(s.get("dub_language")), "mkv": bool(mkv),
-                "replace": bool(s.get("replace"))}
+                "replace": bool(s.get("replace")), "audio_output": steps.audio_output(s.get("audio_output"))}
 
     def context(self, cfg: dict | None = None) -> rules.Context:
         """What the rules of the project need to know of this run and of this machine (see project/rules.py)."""
@@ -229,8 +232,9 @@ class ProjectRun:
 
     @property
     def videos(self) -> list[dict]:
+        """Every video ticked, those waiting for the next run too (the command line, the assistants: the project)."""
         dub = self.wants_dubbing()
-        return [self.view(i, dub) for i in self.items()]
+        return [self.view(i, dub) for i in self.project.selected()]
 
     def to_dict(self) -> dict:
         return {"id": self.id, "root": self.root, "options": self.options, "state": self.state, "phase": self.phase,
@@ -423,6 +427,7 @@ class ProjectRun:
             self.phase, self.state = 3, RunState.RUNNING
         else:
             self.state, self.finished = RunState.DONE, time.time()
+            self.project.end_run()             # the videos that waited for the next run: Run takes them
 
     @classmethod
     def from_file(cls, file: Path) -> "ProjectRun":
@@ -439,4 +444,6 @@ class ProjectRun:
         run.follow_ticks()
         left = any(item.ticked(s) and item.state(s) not in (S.DONE, S.SKIPPED) for item in project.selected() for s in project.stages)
         run.state = RunState.SUSPENDED if left else RunState.DONE      # a finished project opened again stays finished
+        if run.state == RunState.DONE:
+            project.end_run()
         return run

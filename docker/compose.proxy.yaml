@@ -1,0 +1,38 @@
+# The Conversation of dl-sub-dub for a phone, behind a reverse proxy of your own that adds HTTPS and signs the user in
+# (docs/phone.md, steps 3 to 5: Caddy with Authelia, a VPN). The service accepts that proxy alone: « proxies » of the
+# settings is the address the service sees it come from.
+#
+#   mkdir -p data/config/subtitles && cp config.proxy.json data/config/subtitles/config.json     then edit it
+#   cp .env.example .env && chmod 600 .env                                                       then fill it
+#   docker compose -f compose.proxy.yaml up -d --build
+services:
+  dl-sub-dub:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        VOICE: ${VOICE:-0}
+    image: dl-sub-dub:local
+    restart: unless-stopped
+    ports:
+      - "${CONVERSATION_BIND:-0.0.0.0}:${CONVERSATION_PORT:-4420}:4420"
+    user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      TZ: ${TZ:-Etc/UTC}                   # the hour in the name of a kept conversation
+    volumes:
+      - ./data:/data
+
+  # The transcription server on the same machine, if you have none yet: COMPOSE_PROFILES=transcription in .env, and
+  # its repository cloned beside this one (TRANSCRIPTION_SRC). The service reaches it as http://transcription:8000.
+  transcription:
+    profiles: [transcription]
+    build: ${TRANSCRIPTION_SRC:-../../transcription-handy-like}
+    image: transcription-handy-like:local
+    restart: unless-stopped
+    mem_limit: ${TRANSCRIPTION_MEMORY:-4g}
+    volumes:
+      - models:/models
+
+volumes:
+  models:

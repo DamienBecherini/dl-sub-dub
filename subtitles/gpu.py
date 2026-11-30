@@ -125,6 +125,24 @@ def restore(cfg: dict, log=print) -> None:
 
 
 # --- memory of the card ---
+# What a program says when the card is full: torch ("CUDA out of memory", OutOfMemoryError), ggml with CUDA
+# ("cudaErrorMemoryAllocation") or Vulkan ("Device memory allocation of size … failed", ErrorOutOfDeviceMemory).
+OUT_OF_MEMORY = ("out of memory", "outofmemoryerror", "outofdevicememory", "out of device memory", "cudaerrormemoryallocation",
+                 "device memory allocation")
+
+
+def is_full(text: str) -> bool:
+    """The text of an error (or of a log) says the graphics card was full."""
+    t = (text or "").lower()
+    return any(m in t for m in OUT_OF_MEMORY)
+
+
+def free_mb() -> int | None:
+    """The free memory of the first NVIDIA card, in MiB, or None (no nvidia-smi)."""
+    m = read_memory()
+    return m[1] - m[0] if m else None
+
+
 def read_memory() -> tuple[int, int] | None:
     """(used, total) MiB of the first NVIDIA card, or None (no nvidia-smi, another card)."""
     smi = shutil.which("nvidia-smi")

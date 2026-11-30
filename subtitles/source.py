@@ -31,6 +31,12 @@ class DownloadCancelled(SourceError):
 AUDIO_EXTENSIONS = {".m4a", ".opus", ".mp3", ".ogg", ".flac", ".wav"}
 
 
+def is_audio_file(path) -> bool:
+    """A sound without picture (a podcast, an interview), by its extension: its dubbing goes next to it, not into an
+    MKV, and it is never replaced."""
+    return Path(str(path)).suffix.lower() in AUDIO_EXTENSIONS and not is_url(str(path))
+
+
 def is_extracted_audio(p: Path, base: str) -> bool:
     """Audio file of a working folder: <base>.audio.<ext>, or <base>.<ext> (name used by the first versions)."""
     return p.suffix.lower() in AUDIO_EXTENSIONS and (p.name.startswith(base + ".audio.") or p.stem == base)

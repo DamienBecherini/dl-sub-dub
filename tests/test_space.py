@@ -51,6 +51,7 @@ def test_security_headers_on_every_answer(monkeypatch):
     csp = sent["Content-Security-Policy"]
     assert sent["X-Frame-Options"] == "DENY" and "frame-ancestors 'none'" in csp
     assert "script-src 'self';" in csp and "default-src 'none'" in csp and "unsafe" not in csp     # no inline code, no eval
+    assert "manifest-src 'self';" in csp       # the manifest of the Conversation (a phone's home screen): blocked without it
     assert sent["X-Content-Type-Options"] == "nosniff" and sent["Referrer-Policy"] == "no-referrer"
 
 def test_pages_have_no_inline_code():

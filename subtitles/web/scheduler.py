@@ -105,7 +105,9 @@ class Scheduler:
                                "video_duration": item.facts.get("duration") or 0, "glossary": str(glossary.path_for(run.file)), "project_file": str(run.file),
                                **self._review_choice(run, item), "pause": False,
                                "dub_language": item.overrides.get("dub_language") or o.get("dub_language") or "",
-                               "replace": bool(item.overrides["replace"] if item.overrides.get("replace") is not None else o.get("replace")),
+                               "replace": not item.is_audio and bool(item.overrides["replace"] if item.overrides.get("replace") is not None else o.get("replace")),
+                               "audio_output": steps.audio_output(own(o, item, "audio_output")),
+                               "audio_text": o.get("audio_text") is not False,
                                **options, **({"until": until_of(item, options["until"])} if "until" in options else {})}, continued)
 
     @staticmethod
@@ -156,6 +158,7 @@ class Scheduler:
             return False                       # cancelled project, step at work, or lacking something (rules.lacks)
         o = run.options
         with run.lock:
+            run.project.join_run(item)                 # started by hand during a run: the run takes it to the end
             status = item.stages[stage]
             if stage == Stage.DOWNLOAD:
                 if item.id in self.fetching.downloads:

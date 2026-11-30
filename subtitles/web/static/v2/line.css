@@ -43,6 +43,9 @@
 /* Information: the picture, the quality, the tracks inside and the subtitle files next to the video. */
 .media-info {
   .site img { width: 192px; }
+  /* a sound has no picture: a waveform in its place, of the same size */
+  .sound-picture { width: 192px; aspect-ratio: 16 / 9; border-radius: 6px; background: var(--drop); display: grid; place-items: center; flex: none;
+    svg { width: 56px; height: 56px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; } }
   .media-name { overflow-wrap: anywhere; }
   .choice-group p { margin: 0; }
   @media (max-width: 560px) {

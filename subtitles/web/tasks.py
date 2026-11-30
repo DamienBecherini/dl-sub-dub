@@ -231,6 +231,10 @@ class TaskQueue:
         self.history = self._load_history() if history is None else history
         self.events: QueueEvents = NoEvents()
         self._durations: dict[tuple, int | None] = {}
+        # The turn of the heavy work (the transcription server), also taken by the request of another program
+        # (transcript_jobs.py): while it holds it, the tasks wait for their turn; it takes it only when nothing waits.
+        self.gate = threading.Lock()
+        self.held_by = None
 
     def start(self):
         threading.Thread(target=self._loop, daemon=True, name="tasks").start()
@@ -357,6 +361,21 @@ class TaskQueue:
     def current(self) -> Task | None:
         return next((t for t in list(self.tasks.values()) if t.state in ACTIVE_TASK_STATES), None)
 
+    def hold(self, owner, busy=lambda: False) -> bool:
+        """The turn taken by `owner` (the request of another program), only if no task runs or waits and `busy()` is
+        false (the rest of the work of the page); False otherwise: it does not wait behind the page."""
+        with self.gate:
+            if self.held_by is not None or self.current() is not None or busy():
+                return False
+            self.held_by = owner
+            return True
+
+    def release(self, owner):
+        with self.gate:
+            if self.held_by is owner:
+                self.held_by = None
+        self.wake.set()                        # the tasks that waited for the turn
+
     def paused(self) -> list[Task]:
         return [self.tasks[i] for i in list(self.order) if self.tasks[i].state == TaskState.PAUSED]
 
@@ -390,11 +409,19 @@ class TaskQueue:
         while True:
             self.wake.wait(timeout=5)
             self.wake.clear()
-            for ident in list(self.order):
-                t = self.tasks[ident]
-                if t.state == TaskState.QUEUED:
-                    self._start(t)
+            self._start_queued()
             self.events.tick()
+
+    def _start_queued(self):
+        """One turn of the loop: the tasks waiting for their turn, in order, unless another program holds it."""
+        for ident in list(self.order):
+            t = self.tasks[ident]
+            if t.state == TaskState.QUEUED:
+                with self.gate:
+                    held = self.held_by is not None
+                if held:                        # another program transcribes: the task waits, released by release()
+                    return
+                self._start(t)
 
     def _start(self, t: Task):
         """One task at a time, except those the orchestrator lets run in parallel: each one in its thread."""
@@ -411,6 +438,7 @@ class TaskQueue:
                                 bool(o.get("redo")), on_work=lambda path: setattr(t, "work", path),
                                 languages=o.get("languages"), destination=o.get("destination"),
                                 on_duration=lambda s: setattr(t, "video_duration", t.video_duration or s), glossary=o.get("glossary"),
+                                audio_output=steps.audio_output(o.get("audio_output")), audio_text=o.get("audio_text") is not False,
                                 on_progress=lambda *a, **k: (t.translated(*a, **k), self.events.task_progressed(t)))
 
     def _run(self, t: Task):

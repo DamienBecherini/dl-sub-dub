@@ -1,0 +1,16 @@
+{
+  "name": "Conversation (dl-sub-dub)",
+  "short_name": "Conversation",
+  "description": "A conversation face to face, translated turn by turn.",
+  "start_url": "/static/v2/conversation.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#264653",
+  "theme_color": "#264653",
+  "icons": [
+    {"src": "/static/v2/conversation-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/static/v2/conversation-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/static/v2/conversation-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

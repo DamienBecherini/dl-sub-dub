@@ -6,7 +6,8 @@ Categories (`[cleanup]` options of the configuration, `true` = delete):
                  `dubbing/separation/`                         (of no use to a resume) and, for "Clean now" only, what a resume
                  `dubbing/sentences-<language>/`               takes again (a stop keeps it): the voice separated from the
                                                               background, the sentences already made of each voice
-  subtitles      `*.srt`, `*.vtt`                              the copies of the working folder (the useful files are next to the video)
+  subtitles      `*.srt`, `*.vtt`, `*.*.txt`                   the copies of the working folder (the useful files are next to the video;
+                                                              `<name>.<language>.txt`: the plain text of a sound, not the logs)
   transcription  `transcription.json`, `translation*.json`     raw data: kept by default, they allow adding a language or
                                                               changing the layout without transcribing or translating again
   logs           `log-*.txt`                                   kept by default; those older than `logs_age_h` hours are purged
@@ -25,7 +26,7 @@ from . import i18n
 
 CATEGORIES = {
     "audio": ["*.audio.*", "*.m4a", "*.opus", "*.mp3", "*.ogg", "*.flac", "*.wav"],   # bare extensions: name used by the first versions
-    "subtitles": ["*.srt", "*.vtt"],
+    "subtitles": ["*.srt", "*.vtt", "*.*.txt"],          # *.*.txt: the plain text of a sound (<name>.<language>.txt), not log-….txt
     "transcription": ["transcription.json", "translation*.json"],
     "logs": ["log-*.txt"],
     "dubbing": ["dubbing/*"],

@@ -9,7 +9,8 @@ from subtitles import config, media
 
 PROBE = {"format": {"duration": "60.5"}, "streams": [
     {"index": 0, "codec_type": "video", "codec_name": "h264", "width": 1920, "height": 1080, "avg_frame_rate": "30000/1001"},
-    {"index": 1, "codec_type": "audio", "codec_name": "aac", "channels": 2, "tags": {"language": "fra"}, "disposition": {"default": 1}},
+    {"index": 1, "codec_type": "audio", "codec_name": "aac", "channels": 2, "sample_rate": "48000", "bit_rate": "128000",
+     "tags": {"language": "fra"}, "disposition": {"default": 1}},
     {"index": 2, "codec_type": "audio", "codec_name": "eac3", "channels": 6, "tags": {"language": "eng", "title": "VO"}},
     {"index": 3, "codec_type": "subtitle", "codec_name": "subrip", "tags": {"language": "eng"}},
     {"index": 4, "codec_type": "video", "codec_name": "mjpeg", "disposition": {"attached_pic": 1}}]}
@@ -31,6 +32,7 @@ def test_info_of_a_file(tmp_path):
     assert d["size"] == 10 and d["duration"] == 60.5
     assert d["video"] == {"width": 1920, "height": 1080, "codec": "h264", "fps": 29.97}           # not the cover picture
     assert [(a["language"], a["channels"], a["default"]) for a in d["audio"]] == [("fra", 2, True), ("eng", 6, False)]
+    assert [(a["sample_rate"], a["bit_rate"]) for a in d["audio"]] == [(48000, 128000), (None, None)]   # not said: None
     assert d["subtitles"] == [{"language": "eng", "codec": "subrip", "title": ""}]
     assert sorted((s["language"], s["name"]) for s in d["sidecar"]) == [("?", "Ep [1].srt"), ("fr", "Ep [1].fr.srt")]
     media.info(video, run=run)

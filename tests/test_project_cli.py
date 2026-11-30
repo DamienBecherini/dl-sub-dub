@@ -85,3 +85,19 @@ def test_the_end_of_a_project(setup, tmp_path, monkeypatch):
     lines = []
     assert FOLLOW(g, run, lines.append, cfg, wait_s=0) == 1
     assert "no server" in lines[-1]
+
+
+def test_the_help_of_the_command_line_written_in_utf8_into_a_pipe(tmp_path):
+    """Git Bash on Windows reads a pipe in UTF-8, where Python would write cp1252: the accents must survive."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    (tmp_path / "subtitles").mkdir()
+    (tmp_path / "subtitles" / "config.json").write_text('{"ui_language": "fr"}', encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+    env.update(LOCALAPPDATA=str(tmp_path), XDG_CONFIG_HOME=str(tmp_path))
+    done = subprocess.run([sys.executable, "-m", "subtitles", "--help"], capture_output=True,
+                          env=env, cwd=Path(__file__).resolve().parent.parent, timeout=60)
+    assert done.returncode == 0, done.stderr.decode("utf-8", "replace")
+    assert "langue parlée" in done.stdout.decode("utf-8")

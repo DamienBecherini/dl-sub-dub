@@ -2,12 +2,14 @@
 folders cleaned, yt-dlp updated, the local transcription server stopped, a dialog box, a folder or a video opened,
 an engine tested."""
 import logging
+import shutil
 import subprocess
+import tempfile
 import threading
 from pathlib import Path
 
-from ... import cleanup, config, data_location, dubbing, gpu, i18n, local_transcription, source, steps, transcription, translation, ytdlp
-from .. import desktop, service
+from ... import cleanup, config, data_location, dubbing, gpu, i18n, local_transcription, source, steps, transcription, translation, voices, ytdlp
+from .. import desktop, service, voice
 from ..router import RequestError, route
 
 log = logging.getLogger("subtitles.web")
@@ -22,6 +24,18 @@ def test_engine(kind: str, m: dict) -> dict:
         if m.get("type") == "none":
             return {"ok": True, "detail": i18n.t("test.nothing")}
         return {"ok": True, "detail": i18n.t("test.responds", state=translation.test(m))}
+    if kind == "voice":                     # the engine alone says a sentence: its time to load, then the sentence's
+        folder = Path(tempfile.mkdtemp(prefix="dsd-voice-test-"))
+        try:
+            r = voice.test(voices.clean(m), folder, i18n.language())
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        if not r["ok"]:                     # Pocket TTS without its models: what to do, not its message
+            gated = "could not download the weights" in str(r["detail"]) or "GatedRepoError" in str(r["detail"])
+            return {"ok": False, "detail": i18n.t("test.voice_hugging_face") if gated else str(r["detail"])[:400]}
+        number = lambda x: f"{float(x or 0):.1f}".replace(".", "," if i18n.language() == "fr" else ".")   # noqa: E731
+        return {"ok": True, "detail": i18n.t("test.voice", loaded=number(r["loaded_s"]), sentence=number(r["sentence_s"]),
+                                             engine=voices.LABELS.get(r["engine"], r["engine"]))}
     raise RequestError(400, i18n.t("err.unknown_kind"))
 
 
@@ -219,7 +233,7 @@ def claude_code(req):
 
 @route("POST", "/api/test")
 def test_an_engine(req):
-    """{kind: "transcription"|"translator", engine: {...}}"""
+    """{kind: "transcription"|"translator"|"voice", engine: {...}}"""
     d = req.json()
     try:
         return 200, test_engine(d.get("kind", ""), d.get("engine") or {})

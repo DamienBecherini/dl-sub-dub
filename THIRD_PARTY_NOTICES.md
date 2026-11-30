@@ -36,6 +36,7 @@ check the source before relying on it).
 |---|---|---|
 | A local model (llama.cpp, Ollama, LM Studio…) | Translating on your machine | That of the model you choose: read its card. The servers themselves: llama.cpp and Ollama are under MIT. |
 | The Claude API, with the optional `anthropic` package (MIT) | Translating, reviewing the proper names | Anthropic's terms of service; paid |
+| Claude Code, on your Claude subscription | Translating, reviewing | Anthropic's terms for that use of a subscription (they changed in 2026: check them) |
 | Another OpenAI-compatible API | Translating | The provider's terms |
 
 ### The application window (optional)
@@ -61,10 +62,53 @@ Installed with `pip install ".[app]"`, for `python -m subtitles.app`.
 | PyTorch, torchaudio, Transformers, SoundFile | Running the models | Apache-2.0 and BSD-style licences (PyTorch bundles several: see its package) |
 | num2words | Reading numbers aloud | LGPL |
 
+### The translated voice of the Conversation (optional)
+
+OmniVoice, above, when the dubbing is installed; on the processor, Pocket TTS:
+
+| Engine | Used for | Licence |
+|---|---|---|
+| [Pocket TTS](https://github.com/kyutai-labs/pocket-tts), the code (`pocket-tts` on PyPI) | Saying a translation with a cloned voice, on the processor | MIT |
+| Its model with voice cloning (`kyutai/pocket-tts`) | Cloning the voice | CC BY 4.0, given once its conditions are accepted on Hugging Face; its card forbids "voice impersonation or cloning without explicit and lawful consent" |
+| The neutral voice (`alba-mackenna`, in `kyutai/tts-voices`) | The voice of a person who is not cloned | CC BY 4.0 (other voices of that repository have other licences, some for non-commercial use only) |
+| PyTorch, SoundFile, num2words | Running the model, writing the sound, reading numbers aloud | As for the dubbing |
+
+### Video calls and listening (optional)
+
+Installed with `pip install ".[live]"` and `".[overlay]"`, or by yourself ([docs/video-calls.md](docs/video-calls.md)).
+
+| Tool | Used for | Licence |
+|---|---|---|
+| [SoundCard](https://github.com/bastibe/SoundCard) | Listening to the sound of the computer | BSD-3-Clause |
+| [pywebrtc-audio](https://github.com/strands-labs/pywebrtc-audio) | The echo cancellation of WebRTC | Apache-2.0 |
+| [soxr](https://github.com/dofuuz/python-soxr) | Resampling the voice played | LGPL 2.1 |
+| [pycaw](https://github.com/AndreMiras/pycaw) (Windows) | Lowering the video call while a translation speaks | MIT |
+| PySide6-Essentials (Qt) | The window « Subtitles on top » | LGPL-3.0-only, GPL-2.0-only or GPL-3.0-only |
+| [VB-CABLE](https://vb-audio.com/Cable/) (Windows) | The virtual microphone given to the meeting app | Donationware: free to use, a donation is welcome (see its site) |
+| [OBS Studio](https://github.com/obsproject/obs-studio) | The virtual camera | GPL v2 or later |
+
+### The Conversation on a phone (optional)
+
+What the guide ([docs/phone.md](docs/phone.md)) was tried with; none of it is needed on a computer.
+
+| Tool | Used for | Licence |
+|---|---|---|
+| [Caddy](https://github.com/caddyserver/caddy) | The reverse proxy: HTTPS | Apache-2.0 |
+| [Authelia](https://github.com/authelia/authelia) | The sign-in of the proxy | Apache-2.0 |
+| [lego](https://github.com/go-acme/lego) | The certificate, by the DNS challenge | MIT |
+| [WireGuard](https://www.wireguard.com/) | The VPN | The kernel module and its tools: GPLv2; the Android application: Apache-2.0 |
+| [Tailscale](https://github.com/tailscale/tailscale) (the short way) | The VPN, the name and its certificate | The client: BSD-3-Clause; the service: Tailscale's terms, with an account |
+
+The image built by `docker/Dockerfile` holds Python, the FFmpeg of Debian and, with the voice, what the section of
+the translated voice lists: this repository ships none of it.
+
 ## What it means in practice
 
 - Subtitles only (download, transcription, translation): nothing above restricts what you do with your subtitles, apart
   from the terms of a translation API if you use one.
 - Dubbing: the voice model is for **non-commercial use**. And whatever the licence, clone a voice only with the right
   to use that voice and the content.
+- The translated voice of a conversation, on the processor: the model of Pocket TTS allows a commercial use, with
+  attribution, but not a voice cloned without the explicit and lawful consent of its owner. Ask the person in front
+  of you, or keep the neutral voice for them (`other_voice` of the `[conversation]` table).
 - The videos: download and process only those you have the right to use.

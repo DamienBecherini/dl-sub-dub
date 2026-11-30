@@ -185,9 +185,16 @@ python3 -m venv <dubbing folder>/.venv                       # for example ~/dl-
 ```
 
 `ffmpeg` and `ffprobe` must be in the `PATH` of that environment too (inside WSL: `sudo apt install ffmpeg`, ask
-first). Then add the `dubbing` table to the settings (step 5):
-`{"enabled": true, "command": ["<dubbing folder>/.venv/bin/python"], "model": "k2-fsa/OmniVoice"}`; on Windows through
-WSL, `"command": ["wsl", "-d", "<distribution>", "--", "<dubbing folder>/.venv/bin/python"]` and `"wsl": true`.
+first). Then set the voice engines in the settings (step 5; the object
+returned by `GET /api/config` always holds a `voices` list, so the `dubbing` table alone is no longer read). In
+`voices`, give the OmniVoice engine its command and its model:
+`{"id": "omnivoice", "type": "omnivoice", "name": "OmniVoice", "command": ["<dubbing folder>/.venv/bin/python"], "model": "k2-fsa/OmniVoice"}`;
+on Windows through WSL, `"command": ["wsl", "-d", "<distribution>", "--", "<dubbing folder>/.venv/bin/python"]` and
+`"wsl": true`. Then say who does what: `"engine": "omnivoice"` in the `dubbing` table, `"voice_engine": "omnivoice"` in
+the `conversation` table. Settings › Engines › Voice shows them. Pocket TTS (processor, seven languages) can be added
+to the list in the same environment, as the fallback of the Conversation (`"voice_fallback": "pocket"`) or as its only
+engine (`pip install pocket-tts`, optional; its models need the user to accept their terms on Hugging Face and
+`hf auth login`: the user does it).
 
 Check it: when the translator is a local model on the same graphics card, run **Check the graphics card** in the
 settings of a project (it measures whether both fit, about a minute), then dub a short video (a minute) the user has
@@ -215,6 +222,29 @@ the right to use, and let them listen to the result.
   On Windows, tell them to pin it themselves (right click, Pin to taskbar); on Linux, the window needs GTK or Qt
   (installation of pywebview; not tried, ask before installing system packages), otherwise the page opens in the
   browser.
+- If the user runs another program that should read videos (an agent such as
+  [vault-watch-agent](https://github.com/DamienBecherini/vault-watch-agent), a script), say that it can ask for the
+  text of a video (README "Other programs: the text of a video"). Only if they want it: create its token with
+  `<install folder>/.venv/bin/python -m subtitles.web --token-add <name of the program>`, which prints the reference
+  `file:…` to give to that program (never the value: do not open the file nor copy the token anywhere).
+- The tab Video calls and listening (subtitles of a video call or a video while it speaks) needs SoundCard
+  (`pip install ".[live]"`) and, for a video call, a virtual cable, OBS and a headset: mention it in a sentence; only
+  if the user wants it, follow [docs/video-calls.md](docs/video-calls.md), and never install a driver yourself (the user
+  runs it, with administrator rights).
+- The Conversation on a phone (the Conversation tab alone, served by a machine of the home that stays on, opened from
+  a phone through a reverse proxy and a VPN): mention it in a sentence when the user has a home server or asks for
+  their phone; only if they want it, follow [docs/phone.md](docs/phone.md). It is a second installation, on that
+  machine. The guide has two ways, and the user chooses: a container beside Tailscale (shorter; say that it needs an
+  account at a third party and that the page then has no sign-in: every device of their Tailscale network opens
+  it), or their own name, proxy and VPN. Everything around the service is the user's to decide and to run: a domain name and its DNS records, a
+  port forwarded by the router, the sign-in of the proxy, the keys of the VPN. Never open the service to another
+  machine in any other way (no `listen` without the proxy, no port forwarded to it).
+- The translated voice of the Conversation needs neither the dubbing nor a graphics card: Pocket TTS on the processor
+  (English, French, German, Spanish, Italian, Portuguese, Dutch). Mention it in a sentence; only if the user wants it,
+  install it (`pip install pocket-tts soundfile num2words`, torch from the CPU index when there is no card), let the
+  user accept the terms of `kyutai/pocket-tts` on Hugging Face (they forbid cloning a voice without explicit and
+  lawful consent) and run `hf auth login`, then set `voices` and `conversation.voice_engine` as in
+  [docs/phone.md](docs/phone.md), step 7.
 - If the user uses an AI assistant (Claude Desktop, Claude Code…), offer, without insisting, to register the MCP
   server (`<install folder>/.venv/bin/python -m subtitles.mcp_server`, README "An AI assistant (MCP)"): do it only if
   they want it.

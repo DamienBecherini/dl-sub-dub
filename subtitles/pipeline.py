@@ -16,7 +16,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import cleanup, config, corrections, dubbing, formats, glossary, i18n, language, local_transcription, muxing, segmentation, source, steps, transcription, translation
+from . import cleanup, config, corrections, dubbing, formats, glossary, i18n, language, local_transcription, muxing, segmentation, source, space, steps, transcription, translation
 from .segmentation import Cue, Settings
 
 STEPS = ["source", "transcription", "segmentation", "review", "translation", "files", "dubbing", "mux"]
@@ -44,6 +44,8 @@ class Request:
     on_duration: object = None         # callback called with the audio duration before transcribing it (time left)
     glossary: str | None = None        # file of the validated names (see glossary.py)
     on_progress: object = None         # callback (done, total, languages left after this one) at each chunk translated
+    audio_output: str = "m4a"          # a sound dubbed: its dubbed versions next to it ("m4a") or one .multi.mka ("mka")
+    audio_text: bool = True            # a sound: the plain text of each language too (<name>.<language>.txt)
 
 
 @dataclass
@@ -420,18 +422,26 @@ def translate_and_copy(r: Request, p: Prepared, log=print, step=lambda name: Non
         folders.append(p.output_dir)
     if not folders:
         log(i18n.t("log.no_destination"))
-    all_copies = []
+    all_copies, text_copies = [], []
     fingerprints_file = p.work / FINGERPRINTS_FILE
     try:
         fingerprints = json.loads(fingerprints_file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         fingerprints = {}
+    texts = source.is_audio_file(p.video) and r.audio_text       # a sound: its plain text too, next to its subtitles
     for f in files:
+        text = None
+        if texts:
+            text = f.path.with_suffix(".txt")
+            text.write_text(formats.plain_text(f.path.read_text(encoding="utf-8")), encoding="utf-8")
         for folder in folders:
             target = folder / f"{p.video.stem}.{f.language}.srt"
             if target.resolve() != f.path.resolve():
                 place_srt(f.path, target, fingerprints, r.redo, log)
                 f.copies.append(target)
+            if text is not None and target.with_suffix(".txt").resolve() != text.resolve():
+                place_srt(text, target.with_suffix(".txt"), fingerprints, r.redo, log)     # kept too when fixed by hand
+                text_copies.append(target.with_suffix(".txt"))
         if f.copies:
             f.path = f.copies[0]
         all_copies.extend(f.copies)
@@ -439,6 +449,8 @@ def translate_and_copy(r: Request, p: Prepared, log=print, step=lambda name: Non
         fingerprints_file.write_text(json.dumps(fingerprints, ensure_ascii=False, indent=1), encoding="utf-8")
     for c in all_copies:
         log(i18n.t("log.subtitles_file", path=c))
+    for c in text_copies:
+        log(i18n.t("log.text_file", path=c))
 
     # 6. Cleanup of the working folder
     if r.cleanup:
@@ -449,7 +461,7 @@ def translate_and_copy(r: Request, p: Prepared, log=print, step=lambda name: Non
 
     main = next((f for f in files if f.translated), files[0])
     duration = time.perf_counter() - p.start
-    log((i18n.t("log.subtitles_ready") if duration < 5 else i18n.t("log.subtitles_done", s=round(duration))) + " " + i18n.t("log.video", path=p.video))
+    log((i18n.t("log.subtitles_ready") if duration < 5 else i18n.t("log.subtitles_done", s=round(duration))) + " " + i18n.t("log.audio_file" if source.is_audio_file(p.video) else "log.video", path=p.video))
     return Result(p.video, main.path, p.source_srt, p.code, main.count, main.translated, all_copies, duration, files)
 
 
@@ -478,11 +490,17 @@ def dub_and_mux(r: Request, p: Prepared, res: Result, until: str, log=print, ste
         log(i18n.t("log.dub_stale", langs=", ".join(stale)))
     already = set(made or []) >= set(voices) and not r.redo and not stale
     with_mkv = steps.goes_to(until, "mux")
+    sound = source.is_audio_file(res.video)        # a sound: its dubbed versions next to it, or its .mka; never replaced
+    beside = sound and steps.audio_output(r.audio_output) == "m4a"
+    replace = replace and not sound
     if integrated and already:
         log(i18n.t("log.dub_integrated"))
         return {}
     mkv = steps.mkv_path(res.video)
-    if with_mkv and mkv.exists() and already:
+    if with_mkv and beside and already and all(steps.dubbed_copy(res.video, c).is_file() for c in voices):
+        log(i18n.t("log.dubbed_copies_already", n=len(voices)))
+        return {"copies": [str(steps.dubbed_copy(res.video, c)) for c in voices]}
+    if with_mkv and not beside and mkv.exists() and already:
         log(i18n.t("log.mkv_already", file=mkv.name))
         return _integrate(p, res.video, mkv, len(voices) + len(res.files), log) if replace else {"mkv": str(mkv)}
     if cancelled():
@@ -507,17 +525,40 @@ def dub_and_mux(r: Request, p: Prepared, res: Result, until: str, log=print, ste
     if not with_mkv:
         return {"dubbing": str(audios[0][1]), "dubbings": {c: str(a) for c, a in audios}}
     step("mux")
+    if beside:
+        copies = [place_dubbed(res.video, code, audio, log) for code, audio in audios]
+        _write_mux_mark(p.work, [c for c, _ in audios])
+        return {"dubbing": str(audios[0][1]), "dubbings": {c: str(a) for c, a in audios}, "copies": [str(c) for c in copies]}
     subs = [(f.language, f.path) for f in res.files]
     if integrated:                                 # the video is the MKV: only the subtitles it does not hold yet
         present = {(s.get("tags") or {}).get("language") for s in muxing.probe(res.video)["streams"] if s.get("codec_type") == "subtitle"}
         subs = [(c, f) for c, f in subs if muxing.code3(c) not in present]
     mkv = muxing.mux(res.video, audios, audios[0][0], res.language, subs, log, r.redo or mkv.exists())
-    mark = steps.mux_mark(p.work)
-    mark.parent.mkdir(parents=True, exist_ok=True)
-    mark.write_text(json.dumps({"languages": list(dict.fromkeys([*(made or [] if integrated else []), *(c for c, _ in audios)]))}),
-                    encoding="utf-8")
+    _write_mux_mark(p.work, [*(made or [] if integrated else []), *(c for c, _ in audios)])
     return {"dubbing": str(audios[0][1]), "dubbings": {c: str(a) for c, a in audios},
             **(_integrate(p, res.video, mkv, len(audios) + len(subs), log) if replace else {"mkv": str(mkv)})}
+
+
+def _write_mux_mark(work: Path, languages: list[str]):
+    """The dubbed languages of the final file made (see steps.mux_mark)."""
+    mark = steps.mux_mark(work)
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.write_text(json.dumps({"languages": list(dict.fromkeys(languages))}), encoding="utf-8")
+
+
+def place_dubbed(video: Path, code: str, audio: Path, log=print) -> Path:
+    """The dubbed version of a sound next to it (`<name>.<language>.m4a`, see steps.dubbed_copy): the dubbed voice of
+    the working folder copied, under its final name only once whole."""
+    target = steps.dubbed_copy(video, code)
+    partial = target.with_name(target.name + ".part")
+    space.check(target.parent, space.files_size(audio))
+    try:
+        shutil.copyfile(audio, partial)
+        partial.replace(target)
+    finally:
+        partial.unlink(missing_ok=True)
+    log(i18n.t("log.dubbed_copy", path=target))
+    return target
 
 
 def _integrate(p: Prepared, video: Path, mkv: Path, added: int, log) -> dict:

@@ -492,6 +492,7 @@ class Orchestrator(Scheduler):
                 run.options["stop"] = stop_for(run.active, run.options.get("stop"), run.options.get("mkv"))
             if run.state == RunState.DONE:
                 run.phase, run.finished = 1, None
+            run.project.begin_run()            # the videos ticked now: one added or ticked later waits for the next run
             run.state = RunState.RUNNING
             run.project.launched = True        # paused or stopped from now on, it is resumed (rules.project_view)
             run.save()
@@ -502,10 +503,11 @@ class Orchestrator(Scheduler):
     def _join(self, run: ProjectRun, stages: list[Stage]) -> bool:
         """"Run this step" while the project runs: the step joins the running work. The downloads join the steps run
         now (so that no more start at once than allowed); the subtitles and the dubbing of each video ticked and left
-        to do start as with its own button. False if nothing was left to do."""
+        to do start as with its own button (those waiting for the next run too: the step is asked now). False if nothing
+        was left to do."""
         started = False
         for stage in stages:
-            items = [i for i in run.items() if rules.left(i, stage)]
+            items = [i for i in run.project.selected() if rules.left(i, stage)]
             if stage == Stage.DOWNLOAD:
                 items = [i for i in items if i.is_address and i.id not in self.fetching.downloads]
                 if not items:
@@ -513,6 +515,7 @@ class Orchestrator(Scheduler):
                 with run.lock:
                     for i in items:
                         i.apply(Stage.DOWNLOAD, E.RESET)
+                        run.project.join_run(i)
                     if not run.wants(Stage.DOWNLOAD):
                         run.active = [Stage.DOWNLOAD, *(run.active or run.project.stages)]
                     run.save()
@@ -569,6 +572,8 @@ class Orchestrator(Scheduler):
                 run.options[k] = v
         if changes.get("stop") in steps.STOPS:
             self._set_stop(run, changes["stop"])
+        if run.project.run_items is None:      # no run was going on (a finished project given more to do): one starts
+            run.project.begin_run()
         run.state = RunState.RUNNING
         run.save()
         if changes.get("transcription"):
@@ -657,6 +662,7 @@ class Orchestrator(Scheduler):
         if not run or run.state in FINISHED_RUN_STATES:
             return False
         run.state, run.finished = RunState.CANCELLED, time.time()
+        run.project.end_run()
         for item in run.project.items:
             if not self.fetching.stop(item.id):
                 self.fetching.drop_partial(run, item)
@@ -681,6 +687,8 @@ class Orchestrator(Scheduler):
             for stage in item.stages:
                 if item.state(stage) == S.ERROR:
                     item.apply(stage, E.RESET)
+        if run.state == RunState.DONE:        # a run again, for these videos only
+            run.project.begin_run(targets)
         if run.state in (RunState.DONE, RunState.AWAITING_TRANSLATION):
             run.state, run.finished = RunState.RUNNING, None
         run.save()
@@ -714,6 +722,9 @@ class Orchestrator(Scheduler):
                 item.stages[s].error = ""
             if run.state == RunState.DONE:        # starts again for this video; the page follows it like the rest of the project
                 run.state, run.finished, run.phase = RunState.RUNNING, None, 3
+                run.project.begin_run([item])
+            else:
+                run.project.join_run(item)
             run.save()
         self.queue.wake.set()
         return True
@@ -733,10 +744,11 @@ class Orchestrator(Scheduler):
             for item in run.project.items:
                 if not dub or item.state(Stage.SUBTITLES) != S.DONE or item.state(Stage.DUBBING) == S.RUNNING:
                     continue
-                if item.facts.get("translated") and not item.facts.get(finished_key):
+                key = "muxed" if item.is_audio else finished_key      # a sound goes to its final file
+                if item.facts.get("translated") and not item.facts.get(key):
                     item.apply(Stage.DUBBING, E.RESET)    # to dub (or dubbed, but the MKV is now wanted too)
                 else:                                  # already made, or nothing translated to dub
-                    item.apply(Stage.DUBBING, E.FOUND_DONE if item.facts.get(finished_key) else E.DROP)
+                    item.apply(Stage.DUBBING, E.FOUND_DONE if item.facts.get(key) else E.DROP)
             if run.state == RunState.DONE and dub and any(run.video_state(i, True) == VideoState.TRANSLATED for i in run.items()):
                 run.state, run.finished = RunState.SUSPENDED, None
             run.save()

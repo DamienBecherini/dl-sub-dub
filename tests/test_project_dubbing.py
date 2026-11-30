@@ -117,7 +117,8 @@ def test_settings_of_the_dubbing_step(g, tmp_path):
     run = g.projects.create(tmp_path.as_posix(), [{"source": a.as_posix()}], {}, "Mine", [Stage.SUBTITLES, Stage.DUBBING], start=False)
     d = run.summary()["dubbing"]
     card = d.pop("gpu")
-    assert d == {"available": True, "enabled": True, "model": "k2-fsa/OmniVoice", "steps": 32, "language": "", "languages": [], "mkv": True, "replace": False}
+    assert d == {"available": True, "enabled": True, "model": "k2-fsa/OmniVoice", "engine": "OmniVoice", "steps": 32, "language": "",
+                 "languages": [], "mkv": True, "replace": False, "audio_output": "m4a"}
     assert card["setting"] == "auto" and card["sharing"] == "one_at_a_time" and not card["local"] and card["free"] == ""
     assert run.options["stop"] == "mux"
     assert g.projects.set_project_settings(run.id, {"mkv": False, "dub_language": "DE", "replace": True})

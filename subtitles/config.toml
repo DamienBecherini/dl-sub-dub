@@ -93,8 +93,20 @@ retries = 10
 # Other yt-dlp options, one item per word, e.g. ["--cookies-from-browser", "firefox"] for videos that need an account.
 extra_args = []
 
+[transcripts]
+# The text of a video for other programs (/api/transcripts, docs/reference.md): the sites they may ask for (a name
+# covers its subdomains), PeerTube instances (yt-dlp does not know them by name), the limits of one request and of
+# each client, the cache of the texts.
+sites = ["youtube.com", "youtu.be", "arte.tv", "dailymotion.com", "dai.ly", "vimeo.com"]
+peertube = []
+max_work_min = 60                          # a video to transcribe is refused beyond this estimated work (0 = no limit)
+per_hour = 20                              # requests that go to the site, per client (0 = no limit)
+per_day = 100
+cache_days = 7                             # a text asked again within this time comes from the cache
+cache_mb = 200                             # beyond, the oldest texts go first
+
 [translation]
-chunk_size = 25                           # subtitles sent to the model per request
+chunk_size = 25                          # subtitles sent to the model per request
 
 [estimation]                              # cost announced before translation (pause); measured 08/11/2026, Anthropic prices of 06/10/2026
 input_tokens_per_line = 36                # per subtitle and per language (instructions + chunk + context included)
@@ -123,6 +135,8 @@ split_pause = 0.6     # seconds of silence between two words: new "sentence"
 min_gap = 0.08        # seconds between the end of a subtitle and the start of the next one
 reading_cps = 17      # characters per second: comfortable display time
 
+# voices = [...]                           # the voice engines (Settings, Engines, Voice: {id, type omnivoice|pocket, name, command, wsl,
+                                           # model, device, steps, conversation_steps | neutral_voice}); absent: drawn from [dubbing] below
 [dubbing]                                  # AI dubbing of a translated language (the first one by default); separate environment (torch, demucs, omnivoice, soundfile, num2words)
 enabled = false
 command = ["python"]                       # interpreter of that environment; on Windows with WSL: ["wsl", "--", "dubbing/.venv/bin/python"]
@@ -146,10 +160,47 @@ review = ""                                # AI review before translating: "" (n
 replace = false                            # with the dubbing, the MKV replaces the original video (sent to the recycle bin)
 # pause = true                             # stop before a free translation too; a paid model (review, translation) always waits for your go-ahead
 # mkv = false                              # with the dubbing, the dubbed track alone; absent: an MKV with every track
+# audio_output = "mka"                     # an audio file dubbed: one <name>.multi.mka with every track; absent: its dubbed
+                                           # versions next to it (<name>.<language>.m4a); an audio file is never replaced
+# audio_text = false                       # an audio file: no plain text (<name>.<language>.txt) next to its subtitles; absent: made
+
+[conversation]                             # the Conversation tab: what its start screen ticks (Settings, Conversation, What is kept)
+keep = true                                # the conversation kept written (.txt, both languages)
+keep_sounds = false                        # the sounds of the turns kept too (someone's voice: only when asked)
+voice = true                               # the translation said aloud (OmniVoice on the graphics card, Pocket TTS on the processor when the card cannot)
+# voice_engine = "omnivoice"               # the voice engine of the Conversation (an id of voices), and voice_fallback, the one when it cannot
+other_voice = "neutral"                    # the voice that says the other person's translation: "neutral" (theirs only if they agree, ticked at the start) or "cloned" (theirs: ask them first)
+idle_end_min = 15                          # a conversation without a turn for this long ends by itself (0: never); closing its page ends it too
+hand_to = []                               # a command the kept text is handed to at its end, on its standard input ({start}: its date, 2026-11-29_190700; {id}; {name}: of the .txt; {sounds}: the folder of its sounds, or ""), then removed once it succeeded (its sounds too, if given {sounds}); e.g. ["ssh", "notes", "inbox"]
+hand_to_name = ""                          # where it goes, said on the page (« the notes inbox »)
+
+[live]                                     # the Video calls and listening tab (docs/video-calls.md)
+keep = true                                # the text of a listening kept written (.txt, both languages, in the Visio folder); the sound never
+say_others = false                         # their translation said in your headset, ticked at the start of a listening (switched on and off during it)
+others_voice = "neutral"                   # their voice: "neutral" (the same for all), or "cloned" (theirs: only if they agreed)
+others_toggle = true                       # its switch in the subtitles window and on the page of the listening
+duck = true                                # the video call lowered while their translation speaks (Windows)
+default_mic = true                         # the virtual cable made the computer's microphone while your voice is said (Windows, live_mic.py)
+
+[live.window]                              # « Subtitles on top »: the small window kept above the video call (Settings, Video calls and listening)
+animation = "typewriter"                   # how a translation appears: "typewriter" (letter by letter), "words" (word by word, faded in), "rise" (the line rises), "fade", "none"
+size = 28                                  # the size of the text, in pixels (16 to 48)
+original = false                           # what was said, small, above its translation; false: the translation alone, shown from its first words
+colors = "light"                           # "light": white text on a dark background; "dark": black text on a light background
+opacity = 0.75                             # the background, from 0 (transparent) to 1 (only the application's window can be seen through)
+linger_s = 10                              # a sentence goes away this long after its translation (sooner when the next ones push it out)
+mine = false                               # your sentences too, translated
+controls = true                            # its own controls while the mouse is over it: background, colors, size, yours too
 
 [web]
 port = 4420
 idle_min = 60                              # the interface stops after this time without action or running work (0 = never)
+# Opened from another device (a phone), through a proxy that signs the user in and adds HTTPS (docs/reference.md, "The
+# Conversation from a phone"): the Conversation tab alone. By default, this machine only.
+listen = "127.0.0.1"                       # the address listened on; another one needs only = "conversation", proxies and names
+only = ""                                  # "conversation": only the Conversation tab is served (no projects, settings, files)
+names = []                                 # the names the page is opened by through the proxy, e.g. ["conversation.example.invalid"]
+proxies = []                               # the IP addresses of the proxies allowed to connect (each must send Remote-User)
 compact_meta = "below"                     # the compact list: the kind and duration under the title ("below") or after it ("inline")
 feedback_button = true                     # the button "Give my opinion" in the header of the page (it stays in the footer when hidden)
 notify_button = true                       # the bell of the browser notifications in the header of the page (off until clicked)
