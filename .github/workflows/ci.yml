@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.11", "3.x"]
+        python: ["3.12", "3.x"]
     runs-on: ubuntu-latest
     # The suite takes under a minute; an Ubuntu mirror that is slow at times must not hold a job for hours.
     timeout-minutes: 15
@@ -40,6 +40,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: python -m pip install ".[dev]"
       - run: python -m pytest -q
+      # The suite above runs without numpy: the service must work with the standard library alone. The tests of the
+      # sounds listened to (Video calls and listening, Around the table) need it.
+      - run: python -m pip install numpy
+      - run: python -m pytest -q tests/test_live.py tests/test_table.py
 
   # The page in a real browser (tests/test_page_*.py, Playwright): the service works for real behind it, on a port of
   # its own, and only the browser is downloaded. PAGE_TESTS=required: without Playwright or without a browser these
@@ -55,7 +59,7 @@ jobs:
           python-version: "3.12"
       - name: FFmpeg
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-      - run: python -m pip install ".[dev,ui]"
+      - run: python -m pip install ".[dev,ui]" numpy
       - run: python -m playwright install --with-deps chromium
       - run: python -m pytest -q tests/test_page_*.py
         env:

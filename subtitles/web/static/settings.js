@@ -217,6 +217,9 @@ async function offerClaudeCode() {
 function engineRow(kind, m, active) {
   const el = document.getElementById(`tpl-${kind}`).content.firstElementChild.cloneNode(true);
   translatePage(el);
+  // What the form does not show (the `command` of a local translator, `cwd`, `extra`…) is kept as it is when saved.
+  const shown = new Set([...el.querySelectorAll("[data-field]")].map((f) => f.dataset.field));
+  el.kept = Object.fromEntries(Object.entries(m).filter(([k]) => !shown.has(k)));
   for (const field of el.querySelectorAll("[data-field]")) {
     const k = field.dataset.field;
     if (k === "active") field.checked = active;
@@ -254,12 +257,14 @@ function engineRow(kind, m, active) {
   return el;
 }
 
-/* Who does what among the voice engines: the dubbing (an OmniVoice only: it fits a voice to the length of each
-   subtitle; or none), the Conversation and its fallback (any). The choices follow the list (an engine renamed,
+const DUBS = ["omnivoice", "pocket"];         // the types that can dub a video: voices.DUBS of the service
+
+/* Who does what among the voice engines: the dubbing (a type that can dub, or none), the Conversation and its
+   fallback (any). The choices follow the list (an engine renamed,
    added, deleted); `wanted`: the saved ones, at the start. Each card says what it does. */
 function showVoiceRoles(wanted) {
   const engines = [...document.querySelectorAll("#voice-list .engine")].map((el) => ({ el, ...readEngine(el) })).filter((e) => e.id);
-  const roles = [["#cfg-voice-dubbing", "dubbing", (e) => e.type === "omnivoice", "ui.cfg.voice_no_dubbing"],
+  const roles = [["#cfg-voice-dubbing", "dubbing", (e) => DUBS.includes(e.type), "ui.cfg.voice_no_dubbing"],
                  ["#cfg-voice-conversation", "conversation", () => true, "ui.cfg.voice_none"],
                  ["#cfg-voice-fallback", "fallback", () => true, "ui.cfg.voice_none"]];
   const chosen = {};
@@ -305,7 +310,7 @@ function splitArguments(text) {
 }
 
 function readEngine(el) {
-  const m = {};
+  const m = { ...el.kept };
   for (const field of el.querySelectorAll("[data-field]")) {
     const k = field.dataset.field;
     if (k === "active") continue;
@@ -586,4 +591,5 @@ function leave() {
     headerHeight();
   })).catch(() => {}).finally(() => { window.pageReady(); headerHeight(); });   // shown with its header (boot.js)
   import("/static/v2/agents.js").then((m) => m.mountPrograms($("#programs-root"))).catch(() => {});   // Other programs
+  import("/static/v2/setup.js").then((m) => m.mountSetup($("#setup-root"))).catch(() => {});          // Installation
 })();

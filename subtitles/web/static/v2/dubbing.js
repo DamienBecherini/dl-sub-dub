@@ -4,6 +4,7 @@
    what was made. The dubbing takes the graphics card, one video at a time, after the subtitles of the video (a video
    not subtitled yet goes through its subtitles first). */
 import { useEffect, useState } from "/static/vendor/preact-htm.js";
+import { CloneUnlock } from "./cloning.js";
 import { api, busy, Confirm, html, isAudio, languageName, languagesOf, T, Tip, update } from "./lib.js";
 import { LanguageChoice } from "./subtitles.js";
 
@@ -134,9 +135,17 @@ export function DubbingSettings({ p }) {
   const sounds = p.items.some(isAudio);                  // the choices of the final file, by kind of file
   return html`
     <div class="screen-settings grid-settings">
+      ${d.engines.length > 0 && html`
+        <label><span class="label-line">${T("v2.dub.engine_choice")} <${Tip} text=${T("v2.dub.engine_choice_title")} /></span>
+          <select value=${d.own_engine} disabled=${p.items.some((i) => i.stages.dubbing.state === "running")}
+                  onChange=${(e) => set({ dub_engine: e.target.value || null })}>
+            <option value="">${T("v2.sub.active", { name: d.default_engine || T("v2.dub.no_engine") })}</option>
+            ${d.engines.map((e) => html`<option value=${e.id}>${e.name}</option>`)}
+          </select>
+        </label>`}
       <div class="wide">
         ${d.available    /* the engine by its name; its model (a Hugging Face id or a folder) in the bubble */
-          ? html`<p class="help" title=${d.model}>${T("v2.dub.engine", { model: d.engine || fileName(d.model), steps: d.steps ?? "?" })}${" · "}<a href="/settings">${T("v2.dub.engine_settings")}</a></p>`
+          ? html`<p class="help" title=${d.model}>${d.on_card ? T("v2.dub.engine", { model: d.engine || fileName(d.model), steps: d.steps ?? "?" }) : T("v2.dub.engine_processor", { model: d.engine })}${" · "}<a href="/settings">${T("v2.dub.engine_settings")}</a></p>`
           : html`<p class="attention">${T(d.enabled ? "v2.dub.incomplete" : "v2.dub.not_configured")}
                    <a href="/settings">${T("v2.dub.engine_settings")}</a></p>`}
       </div>
@@ -177,8 +186,21 @@ export function DubbingSettings({ p }) {
                                        onYes=${() => { setAskReplace(false); set({ replace: true }); }} onNo=${() => setAskReplace(false)} />`}
       </div>
       ${!languages.length && html`<p class="attention wide">${T("v2.dub.needs_translation")}</p>`}
-      <p class="help wide">${T("v2.dub.one_at_a_time")}${p.dubbing_s ? " " + T("v2.dub.left", { min: Math.max(1, Math.round(p.dubbing_s / 60)) }) : ""}</p>
+      <p class="help wide">${T(d.on_card ? "v2.dub.one_at_a_time" : "v2.dub.one_at_a_time_processor")}${p.dubbing_s ? " " + T("v2.dub.left", { min: Math.max(1, Math.round(p.dubbing_s / 60)) }) : ""}</p>
     </div>`;
+}
+
+/* The voice of the dubbing, among the quick settings of the project: in sight with the other settings folded, so
+   that nobody ticks the dubbing of a video without knowing the voice it will get. One neutral voice, unless the user
+   says the people heard agree; under the box, what the cloning still waits for on this machine. */
+export function VoiceQuick({ p }) {
+  const d = p.dubbing;
+  return html`
+    <label class="check consent">
+      <input type="checkbox" checked=${d.clone} onChange=${(e) => post(`/api/projects/${p.id}/settings`, { clone: e.target.checked })} />
+      <span><strong>${T("v2.dub.clone")}</strong>${T("v2.dub.clone_agreed")}</span>
+    </label>
+    ${d.clone && html`<${CloneUnlock} engine=${d.engine_id} />`}`;
 }
 
 /* One video: its dubbed language (otherwise the project's), and what was made. */
@@ -208,6 +230,8 @@ export function DubbingDetails({ p, item }) {
     ? T(output === "mka" ? "v2.dub.made_mka" : "v2.dub.made_audio", { file: fileName(item.facts.final) })
     : item.facts.muxed ? T("v2.dub.made_mkv") : item.facts.dubbed ? T("v2.dub.made_track") : "";
   const [askReplace, setAskReplace] = useState(false);
+  const [wantsClone, setWantsClone] = useState(false);                    // « cloned for this video » chosen, its agreement not ticked yet
+  const voice = own.clone === true || wantsClone ? "cloned" : own.clone === false ? "neutral" : "";
   const mkv = own.mkv ?? p.dubbing.mkv;                                   // what this video will make
   const yesNo = (v) => T(v ? "v2.own.yes" : "v2.own.no");
   return html`
@@ -225,6 +249,25 @@ export function DubbingDetails({ p, item }) {
           }} />
           <${AddedToSubtitles} chosen=${ownDub || []} subtitles=${item.overrides.languages || p.subtitles.languages} spoken=${spoken} />`}
       </div>
+      <label class="inline-field">${T("v2.dub.voice_video")}
+        <select value=${voice} onChange=${(e) => {
+          const v = e.target.value;
+          setWantsClone(v === "cloned");                   // cloned: only once its box is ticked, below
+          if (v !== "cloned") post(path, { clone: v === "" ? null : false });
+        }}>
+          <option value="">${T("v2.sub.as_project", { v: T(p.dubbing.clone ? "v2.dub.voice_cloned_agreed" : "v2.dub.voice_neutral") })}</option>
+          <option value="neutral">${T("v2.dub.voice_neutral_video")}</option>
+          <option value="cloned">${T("v2.dub.voice_cloned_video")}</option>
+        </select>
+      </label>
+      ${voice === "cloned" && html`
+        <label class="check consent">
+          <input type="checkbox" checked=${own.clone === true}
+                 onChange=${(e) => { setWantsClone(!e.target.checked); post(path, { clone: e.target.checked ? true : null }); }} />
+          <span><strong>${T("v2.dub.clone")}</strong>${T("v2.dub.clone_agreed_video")}</span>
+        </label>`}
+      ${(own.clone ?? p.dubbing.clone) && p.dubbing.available && html`<${CloneUnlock} engine=${p.dubbing.engine_id} quiet=${true} />`}
+      ${voice === "neutral" && p.dubbing.clone && html`<p class="help">${T("v2.dub.voice_neutral_why")}</p>`}
       ${sound ? html`
       <label class="inline-field">${T("v2.dub.final_video")}
         <select value=${own.audio_output || ""} onChange=${(e) => post(path, { audio_output: e.target.value || null })}>

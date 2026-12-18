@@ -14,14 +14,13 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import tempfile
 import time
 import urllib.error
 import urllib.request
 
-from . import config, i18n, language
+from . import config, i18n, language, local_transcription, programs
 
 CLAUDE_CONCURRENCY = 5
 MAX_CONCURRENCY = 20
@@ -100,15 +99,30 @@ def _json(url, body=None, key="", timeout=10):
         return json.load(resp)
 
 
+def _reason(e: urllib.error.HTTPError) -> str:
+    """Why a service refused: its {"error"}, otherwise the code."""
+    try:
+        return str(json.loads(e.read().decode("utf-8", "replace"))["error"])
+    except (ValueError, KeyError, TypeError, OSError):
+        return str(e)
+
+
 class OpenAITranslator:
-    """OpenAI-compatible API. With `supervision`, starts the local AI of the PC if it is stopped (local AI module),
-    and stops it at the end if `stop_after` and if we started it."""
+    """OpenAI-compatible API. A server that does not answer is started, and stopped at the end if it was started here (it
+    holds the graphics card):
+    - with `supervision`, by that service (a supervisor of model servers), which runs one model at a time and watches
+      the temperature of the card; `engine` says which of its engines (its default one without it); stopped at the end if
+      `stop_after`;
+    - with a `command`, from here: alone, or when the supervision does not answer."""
 
     def __init__(self, m: dict, log=print):
         self.url = m["url"].rstrip("/")
         self.model = m.get("model", "")
         self.supervision = (m.get("supervision") or "").rstrip("/")
+        self.engine = str(m.get("engine") or "")
         self.stop_after = bool(m.get("stop_after", False))
+        self.server = local_transcription.LocalServer.for_engine(m) if m.get("command") else None
+        self.extra = m.get("extra") or {}      # fields of its own for this server ({"reasoning_effort": "none"})
         self.key_reference = m.get("key", "")
         self.key = ""
         self.log = log
@@ -130,22 +144,65 @@ class OpenAITranslator:
     def prepare(self, wait_s: int = 300):
         if self._responds():
             return
-        if not self.supervision:
+        if self.supervision:
+            try:
+                ai = _json(self.supervision + "/api/ai")
+            except (urllib.error.URLError, OSError, ValueError) as e:
+                if not self.server:
+                    raise TranslationError(i18n.t("err.llm_and_supervision_down", url=self.url, supervision=self.supervision, error=e)) from e
+                self.log(i18n.t("log.supervision_down"))
+            else:
+                self._ask_supervision(ai, wait_s)
+                return
+        if not self.server:
             raise TranslationError(i18n.t("err.llm_no_response", url=self.url))
         try:
-            ai = _json(self.supervision + "/api/ai")
+            self.started_here = self.server.ensure(self.log, wait_s) or self.started_here
+        except local_transcription.LocalServerError as e:
+            raise TranslationError(str(e)) from e
+
+    def _start_by_supervision(self) -> dict:
+        """Its state once the start is asked."""
+        self.log(i18n.t("log.local_ai_starting"))
+        try:
+            ai = _json(self.supervision + "/api/ai/start", {"engine": self.engine} if self.engine else {}, timeout=60)
+            error = ai.get("message") or "?" if ai.get("state") == "error" else None
+        except urllib.error.HTTPError as e:                      # refused: no room on the card, or one already runs
+            error = _reason(e)
+            try:
+                ai = _json(self.supervision + "/api/ai")
+            except (urllib.error.URLError, OSError, ValueError):
+                ai = {}
+            if ai.get("state") in ("starting", "ready"):         # asked for at the same moment (the two directions of a call)
+                return ai
         except (urllib.error.URLError, OSError, ValueError) as e:
-            raise TranslationError(i18n.t("err.llm_and_supervision_down", url=self.url, supervision=self.supervision, error=e)) from e
+            error = e
+        if error is not None:
+            raise TranslationError(i18n.t("err.local_ai_refused", error=error))
+        self.started_here = True
+        return ai
+
+    def _ask_supervision(self, ai: dict, wait_s: int):
+        """The model started by the supervision, then waited for. Another of its models running is left alone (something
+        may be using it), and said."""
         if ai.get("state") in ("stopped", "error", "safety_stop"):
-            self.log(i18n.t("log.local_ai_starting"))
-            _json(self.supervision + "/api/ai/start", {}, timeout=30)
-            self.started_here = True
+            ai = self._start_by_supervision()
+        if self.engine and ai.get("engine") and ai["engine"] != self.engine:
+            name = next((e.get("name") for e in ai.get("engines") or [] if e.get("id") == ai["engine"]), None) or ai["engine"]
+            raise TranslationError(i18n.t("err.local_ai_other", name=name))
         start = time.time()
         while time.time() - start < wait_s:
             time.sleep(3)
             if self._responds():
                 self.log(i18n.t("log.local_ai_ready", s=round(time.time() - start)))
                 return
+            try:
+                ai = _json(self.supervision + "/api/ai")
+            except (urllib.error.URLError, OSError, ValueError):
+                continue
+            if ai.get("state") in ("stopped", "error", "safety_stop"):       # it stopped while loading: no use waiting
+                self.started_here = False
+                raise TranslationError(i18n.t("err.local_ai_refused", error=ai.get("message") or ai["state"]))
         raise TranslationError(i18n.t("err.local_ai_timeout"))
 
     def complete(self, system: str, request: str, schema: dict | None = None, effort: str | None = None) -> str:
@@ -157,7 +214,7 @@ class OpenAITranslator:
             asked += ("\n\nRéponds uniquement par un objet JSON de cette forme (schéma JSON), sans texte autour :\n"
                       + json.dumps(schema, ensure_ascii=False))
         body = {"model": self.model, "temperature": 0.2, "max_tokens": 8192 if schema else 4096, "stream": False,
-                "messages": [{"role": "system", "content": asked}, {"role": "user", "content": request}]}
+                "messages": [{"role": "system", "content": asked}, {"role": "user", "content": request}], **self.extra}
         if schema and self.json_format:
             body["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}}
         try:
@@ -169,14 +226,48 @@ class OpenAITranslator:
                 return self.complete(system, request, schema, effort)
             raise TranslationError(f"{self.url} : {e.code} {detail}") from e
         except (urllib.error.URLError, OSError) as e:
-            raise TranslationError(i18n.t("err.url_unreachable", url=self.url, error=e)) from e
+            raise self._unreachable(e) from e
         text = r["choices"][0]["message"]["content"] or ""
         return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
 
+    def _unreachable(self, e: Exception) -> TranslationError:
+        """Why the server gave no answer: the heat of the card when it was stopped for it, said as it is."""
+        if self.server and self.server.too_hot:
+            return TranslationError(self.server.too_hot[0])
+        return TranslationError(i18n.t("err.url_unreachable", url=self.url, error=e))
+
+    def stream(self, system: str, request: str, max_tokens: int = 4096, temperature: float = 0.2, timeout: float = 900):
+        """The answer as it is written: yields each piece of text the server sends (a sentence shown while it is
+        translated, Around the table). The caller may stop reading at any time: the connection is then closed. What
+        the model thinks (<think>) comes with the rest: the caller takes it out."""
+        body = {"model": self.model, "temperature": temperature, "max_tokens": max_tokens, "stream": True,
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": request}], **self.extra}
+        req = urllib.request.Request(self.url + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
+        if self.key:
+            req.add_header("Authorization", f"Bearer {self.key}")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as answer:
+                for raw in answer:
+                    line = raw.decode("utf-8", "replace").strip()
+                    if not line.startswith("data:") or line == "data: [DONE]":
+                        continue
+                    piece = ((json.loads(line[5:]).get("choices") or [{}])[0].get("delta") or {}).get("content")
+                    if piece:
+                        yield piece
+        except urllib.error.HTTPError as e:
+            raise TranslationError(f"{self.url} : {e.code} {e.read().decode(errors='replace')[:300]}") from e
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            raise self._unreachable(e) from e
+
     def finish(self):
-        if self.started_here and self.stop_after and self.supervision:
+        if not self.started_here:
+            return
+        self.started_here = False
+        if self.server and self.server.running_here():
+            self.server.stop()
+        elif self.stop_after and self.supervision:
             try:
-                _json(self.supervision + "/api/ai/stop", {}, timeout=60)
+                _json(self.supervision + "/api/ai/stop", {"engine": self.engine} if self.engine else {}, timeout=60)
                 self.log(i18n.t("log.local_ai_stopped"))
             except (urllib.error.URLError, OSError, ValueError) as e:
                 self.log(i18n.t("log.local_ai_stop_failed", error=e))
@@ -252,7 +343,7 @@ _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 def claude_code_program(m: dict | None = None) -> str:
     """Path of Claude Code on this machine, "" if it is not installed: the `program` field of the translator, otherwise
     `claude` in the PATH."""
-    return shutil.which(str((m or {}).get("program") or "claude")) or ""
+    return programs.which(str((m or {}).get("program") or "claude")) or ""
 
 
 def _claude_code_env() -> dict:

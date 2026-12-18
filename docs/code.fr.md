@@ -96,7 +96,7 @@ font que traduire une commande ou une requête HTTP en appels au gestionnaire.
 | `review.py`, `glossary.py` | Relecture IA des noms propres, validée par l'utilisateur, commune au projet ; quelle relecture un projet demande (`review.mode`) et quel modèle relit (`review.engine` : n'importe quel traducteur). |
 | `corrections.py` | Relecture IA complète d'une vidéo : chaque sous-titre lu dans l'ordre, les lignes à corriger proposées (`review`), décidées (`decide`) et appliquées aux mots de la transcription en mémoire avant le découpage (`apply`) ; `corrections.json` dans le dossier de travail. Les sûres acceptées sans question quand le projet le demande (`accept_sure`, comme `review.accept_sure` pour les noms), listées (`applied_alone`) et annulées (`take_back`). |
 | `translation.py`, `estimation.py` | Traduction par morceaux numérotés (modèle local, API Claude, Claude Code de la machine sur l'abonnement de l'utilisateur, API compatible OpenAI), et une réponse JSON d'une forme donnée par n'importe lequel d'entre eux (`complete(schema=…)`, `parse_json`) ; coût d'une traduction et d'une relecture IA avant de dépenser. |
-| `dubbing.py`, `dubbing_worker.py`, `muxing.py` | Doublage dans un environnement Python séparé (la référence de voix d'une phrase courte complétée seulement par des répliques de la même voix, `reference_lines`, reconnue par des vecteurs de locuteur sur au moins 0,5 s de voix, `speaker_bounds`) ; MKV multipiste, la pochette jointe. La voix séparée du fond (demucs) est faite une fois par vidéo, dans `dubbing/separation`, et partagée par les langues doublées ; elle part quand toutes les voix demandées sont faites (`dubbing.clear_temporary`). Chaque phrase générée est écrite aussitôt (`dubbing/sentences-<langue>`) : un doublage arrêté les reprend (voir [Arrêter, tout de suite](#arrêter-tout-de-suite)). |
+| `dubbing.py`, `dubbing_worker.py`, `dubbing_voices.py`, `muxing.py` | Doublage dans un environnement Python séparé ; la voix qui double est derrière un port (`dubbing_voices.py` : OmniVoice, ou Pocket TTS sur le processeur, qui dit plus vite une phrase trop longue pour son temps), clonée seulement quand la tâche le dit (`clone` : le réglage du projet, ou de la vidéo, porté par `pipeline.Request`), neutre sinon (la référence de voix d'une phrase courte complétée seulement par des répliques de la même voix, `reference_lines`, reconnue par des vecteurs de locuteur sur au moins 0,5 s de voix, `speaker_bounds`) ; MKV multipiste, la pochette jointe. La voix séparée du fond (demucs) est faite une fois par vidéo, dans `dubbing/separation`, et partagée par les langues doublées ; elle part quand toutes les voix demandées sont faites (`dubbing.clear_temporary`). Chaque phrase générée est écrite aussitôt (`dubbing/sentences-<langue>`) : un doublage arrêté les reprend (voir [Arrêter, tout de suite](#arrêter-tout-de-suite)). |
 | `project/` | Le modèle de projet et la machine à états de ses étapes, ses réglages, ses étapes, les règles de ce qu'on peut faire maintenant, son fichier, et ce que fait un choix de l'utilisateur (`choices.py` : les étapes cochées avec ce dont elles ont besoin, jusqu'où va le travail, les réglages écrits comme le travail les attend ; ni disque, ni service). |
 | `web/tasks.py` | La file : une tâche à la fois, sauf les traductions en parallèle par une API. |
 | `web/orchestrator.py` | Les commandes d'un projet (créer, relire, ajouter, cocher, régler, lancer, arrêter, traduire, continuer, objectif…) : chacune vérifie qu'elle est possible maintenant, change le projet et réveille le travail. |
@@ -107,16 +107,19 @@ font que traduire une commande ou une requête HTTP en appels au gestionnaire.
 | `web/server.py`, `web/router.py` | Les vérifications de chaque requête et sa réponse ; le routage (`@route`, `Request`). `http.server` de la bibliothèque standard. |
 | `web/remote.py` | L'onglet Conversation seul, pour un autre appareil (un téléphone, par un mandataire : docs/phone.fr.md) : les réglages `[web]` `listen`, `only`, `names` et `proxies` vérifiés au démarrage (`access`), puis interrogés par `server.py` à chaque requête : quelle adresse peut se connecter et avec quel utilisateur connecté (`client_refused`), sous quels noms (`host_ok`, `origin_ok`), pour quelles routes (`allowed_path`). Par défaut, cette machine seulement et tout. |
 | `docker/` (racine du dépôt) | Le même onglet Conversation seul dans un conteneur : un Dockerfile et deux fichiers compose, à côté de Tailscale ou derrière un mandataire à soi. Aucun code du service. |
-| `web/routes/` | Les routes, un fichier par famille d'adresses : `pages.py`, `projects.py`, `videos.py` (une vidéo seule, dossiers, adresses, fichiers déposés), `system.py` (carte graphique, nettoyage, yt-dlp, boîtes de dialogue, test d'un moteur) ; `conversation.py`, `live.py` et `transcripts.py` : voir leurs lignes. |
+| `web/routes/` | Les routes, un fichier par famille d'adresses : `pages.py`, `projects.py`, `videos.py` (une vidéo seule, dossiers, adresses, fichiers déposés), `system.py` (carte graphique, nettoyage, yt-dlp, boîtes de dialogue, test d'un moteur) ; `conversation.py`, `live.py`, `table.py`, `setup.py` et `transcripts.py` : voir leurs lignes. |
 | `web/service.py`, `web/desktop.py` | Ce que les routes partagent (`manager`, le téléchargement d'une playlist, l'inventaire d'un dossier, l'état de santé) ; les boîtes de dialogue et l'ouverture d'un fichier sur la machine. |
 | `app.py`, `icons/` | L'application : la page dans une fenêtre (pywebview), le service démarré sans console et arrêté quand la fenêtre se ferme et que son travail est fini, une seule fenêtre à la fois, le raccourci (menu Démarrer de Windows, entrée de menu de Linux) ; la taille et la place d'une fenêtre gardées (aussi celles des sous-titres, overlay.py). |
 | `transcripts/` | Le texte d'une vidéo pour d'autres programmes (contrat dans la [référence](reference.fr.md#pour-dautres-programmes--le-texte-dune-vidéo)) : les codes stables du contrat (`errors.py`), les adresses acceptées (`addresses.py` : sites permis, PeerTube réécrit, noms résolus et refusés s'ils ne sont pas publics), un jeton nommé par client (`tokens.py` : la valeur dans un fichier, l'empreinte SHA-256 gardée), le cache, le journal et le quota compté d'après lui (`store.py`), les sous-titres d'un site lus et donnés une fois (`lines.py`), yt-dlp sans les comptes ni les options de l'utilisateur (`site.py`). Pas de service : testé seul. |
-| `voices.py` | Les moteurs de voix (Réglages › Moteurs › Voix) : la liste, qui fait quoi (le doublage, la Conversation et son secours), tirés de la table `[dubbing]` tant que la liste n'est pas enregistrée, puis cette table remplie depuis le moteur du doublage (à chaque lecture des réglages). |
-| `web/voice.py`, `voice_worker.py` | La voix traduite d'une conversation : `voice_worker.py` lancé dans l'environnement de chaque moteur de voix de la Conversation (le premier, puis son secours, `voices.chain` ; les moteurs d'un même environnement partagent un programme) et gardé pour toute la conversation (OmniVoice sur la carte, Pocket TTS sur le processeur, seul ou quand le premier ne peut pas), une phrase à la fois, l'empreinte de chaque voix gardée. |
+| `voices.py` | Les moteurs de voix (Réglages › Moteurs › Voix) : la liste, qui fait quoi (le doublage, la Conversation et son secours), tirés de la table `[dubbing]` tant que la liste n'est pas enregistrée, puis cette table remplie depuis le moteur du doublage (à chaque lecture des réglages). Aussi quels moteurs prennent la carte graphique (`on_card`) et les voix de chaque onglet, dans l'ordre (`of_tab`) : la règle est écrite une fois, pour la Conversation, la table, la mesure et le partage de la carte. |
+| `hub_access.py`, `hub_probe.py`, `web/static/v2/cloning.js` | Ce que le clonage d'une voix attend sur Hugging Face, pour un moteur dont le modèle a des conditions à accepter (`hub_access.GATED` : Pocket TTS). `hub_probe.py` est lancé avec le Python du moteur (derrière WSL aussi) et répond `ready`, `signed_out`, `terms` ou `offline` ; demandé une fois par environnement, puis à la demande (`GET /api/voices/cloning`). Un jeton tapé dans la page va à ce programme par son entrée standard (`POST /api/voices/cloning/token`) et c'est `huggingface_hub` qui le garde là-bas, jamais dl-sub-dub. `cloning.js` montre le même bloc partout où un clonage est demandé, et garde la réponse dans le magasin d'état pour que la ligne d'une vidéo dise la voix qu'elle aura vraiment. |
+| `voice.py`, `voice_worker.py` | La voix traduite d'une conversation : `voice_worker.py` lancé dans l'environnement de chaque moteur de voix de la Conversation (le premier, puis son secours, `voices.chain` ; les moteurs d'un même environnement partagent un programme) et gardé pour toute la conversation (OmniVoice sur la carte, Pocket TTS sur le processeur, seul ou quand le premier ne peut pas), une phrase à la fois, l'empreinte de chaque voix gardée. |
 | `web/conversation.py`, `web/routes/conversation.py`, `web/static/v2/conversation.js`, `modes.js` | L'onglet Conversation : une conversation à la fois, chaque tour (le son enregistré par la page) converti, transcrit, traduit avec les tours d'avant, écrit dans son .txt ; elle se termine d'elle-même après `[conversation] idle_end_min` sans tour, ou quand sa page est fermée ; son texte gardé est alors confié à une commande (`hand_to`), et le dossier temporaire de sa voix traduite supprimé deux minutes après la fin (`WORK_KEPT_S`) ; ses routes ; sa page, et les onglets de la page (Vidéos et fichiers, Conversation, Visio et écoute). |
 | `live_audio.py`, `live_translation.py`, `web/live.py`, `web/live_voice.py`, `web/routes/live.py`, `web/static/v2/live.js`, `web/live_window.py`, `overlay.py`, `web/static/v2/live-subtitles*`, `web/static/v2/settings-live.js`, `live_mic.py`, `live_duck.py`, `process_loopback.py` | L'onglet Visio et écoute : le son d'un micro et d'une sortie de l'ordinateur (SoundCard, facultatif), le son des autres retiré du micro (l'annulation d'écho de WebRTC, pywebrtc-audio, facultatif), coupé en phrases aux silences ; la traduction de chaque phrase, avec Claude Code un `claude` gardé ouvert par sens et sa relève ; une écoute à la fois, chaque source transcrite puis traduite dans l'ordre, son .txt ; les voix traduites (`web/live_voice.py`) : la vôtre dite avec votre voix clonée dans le câble virtuel, fait micro par défaut de Windows pendant ce temps (`live_mic.py`) ; la leur dite dans votre casque pendant que la visio est baissée (`live_duck.py`, Windows) et tenue hors de ce qui est écouté (`process_loopback.py` : le son de l'ordinateur sans celui de ce programme, Windows) ; ses routes et ses événements ; sa page, et ses sous-titres dans une petite fenêtre gardée au premier plan : la vue (live-subtitles-view.js : la page à elle, la fenêtre d'image dans l'image dessinée par live.js, l'aperçu des Réglages), ses réglages et le programme de la fenêtre que lance le service (web/live_window.py ; overlay.py : dessinée par Qt, sans cadre, transparente ; son Animator dit ce que montre chaque phrase à un instant). Une écoute d'essai (le service lancé avec `DL_SUB_DUB_LIVE_RECORD=<dossier>`, la page le dit) y garde le son de chaque source tel que reçu, ses blocs (niveau, bruit, seuil) et ce que devient chaque phrase, pour vérifier le découpage sur ce qui a vraiment été dit. |
+| `web/table.py`, `table_cut.py`, `table_people.py`, `table_translation.py`, `web/table_speakers.py`, `speakers_worker.py`, `web/routes/table.py`, `web/static/v2/table.js` | L'onglet Autour de la table : le micro écouté sans interruption, une table à la fois (`web/table.py`, qui prépare tout au départ et arrête tout à la fin). Qui parle quand vient de `speakers_worker.py`, un programme dans un environnement à part (torch, transformers) que `web/table_speakers.py` nourrit du son et relit ; `table_cut.py` coupe le son en bulles là où la voix change (`TurnCutter`), ou aux silences sans ce modèle (`SilenceCutter`) ; `table_people.py` fait une empreinte de chaque passage de voix (ONNX, dans le service lui-même), regroupe les empreintes en personnes à chaque phrase, prend les noms que l'utilisateur donne, et garde 7 jours les empreintes des personnes nommées quand on le demande (`KnownVoices`) ; `table_translation.py` traduit chaque phrase avec les précédentes, lue à mesure qu'elle s'écrit quand le traducteur le peut (`stream`). La page ne reçoit que les bulles qui ont changé (Server-Sent Events). Les coupes et le regroupement sont purs, testés sans appareil. |
 | `web/transcript_jobs.py`, `web/routes/transcripts.py`, `web/static/v2/agents.js` | Les demandes des autres programmes : leurs états, leur travail dans un fil à eux, le tour qu'elles partagent avec la file (`TaskQueue.hold`, `release`), leur arrêt ; leurs routes (jeton, contrat) et celles de la page (`/api/agents`), dessinées par `agents.js` : le bandeau pendant qu'une demande travaille, et Réglages › Autres programmes. |
 | `mcp_server.py` | Serveur MCP (stdio, JSON-RPC écrit à la main, bibliothèque standard) : des outils par-dessus l'API pour un assistant IA (`TOOLS`, `project_brief`), dont sa propre relecture d'une vidéo (`get_subtitles`, `propose_corrections` : `corrections.propose`, les mêmes garde-fous que pour la réponse d'un modèle). |
+| `programs.py` | Où est un programme (ffmpeg, yt-dlp, nvidia-smi…) : dans le `PATH`, jamais dans le dossier courant, où Windows regarderait d'abord. Chaque module le lui demande au lieu de `shutil.which` (un test les y tient). |
 | `cancellation.py` | L'annulation : un jeton qu'on interroge (`cancelled()`, entre deux morceaux de travail) et auquel s'abonne ce qui attend un programme ou une connexion (yt-dlp, le programme de doublage, la requête de transcription), prévenu à l'instant où Arrêter est demandé. |
 | `config.py`, `i18n.py`, `states.py`, `steps.py` | Réglages en couches, messages en anglais et en français, états en `StrEnum`, étapes constatées sur le disque. |
 | `media.py`, `folder.py` | Ce que contient un fichier vidéo ou audio (ffprobe : image, pistes audio avec leur débit, pistes de sous-titres, l'adresse d'où il vient) et sa vignette ; les vidéos et les sons d'un dossier. |
@@ -497,12 +500,14 @@ Les pages :
   projets écrit `[projects]` des réglages (ordre, Doublage coché, pause, relecture, MKV, MKV à la place de la vidéo),
   ce avec quoi un projet démarre : écrit dans le projet quand la page le crée (`project/settings.py`, `starting` ; la
   route `POST /api/projects`), pour que le travail fasse ce que la page affiche.
-- **Les deux autres onglets**, chacun une page à lui sous les mêmes onglets (`ModeFrame` dans `modes.js` : Vidéos et
-  fichiers, Conversation, Visio et écoute) : [`conversation.html`](../subtitles/web/static/v2/conversation.html) avec
+- **Les trois autres onglets**, chacun une page à lui sous les mêmes onglets (`ModeFrame` dans `modes.js` : Vidéos et
+  fichiers, Conversation, Autour de la table, Visio et écoute) : [`conversation.html`](../subtitles/web/static/v2/conversation.html) avec
   `conversation.js`, qu'un téléphone peut installer sur son écran d'accueil (`conversation.webmanifest`, deux icônes
   PNG ; `manifest-src 'self'` dans la politique de sécurité du contenu de `server.py`) et que `/` donne quand c'est le
   seul onglet servi (`[web] only`, `routes/pages.py`) ; [`live.html`](../subtitles/web/static/v2/live.html) avec
-  `live.js`, ses sous-titres aussi dans une page à eux (`live-subtitles.html`).
+  `live.js`, ses sous-titres aussi dans une page à eux (`live-subtitles.html`) ;
+  [`table.html`](../subtitles/web/static/v2/table.html) avec `table.js`, un écran fait pour un portable posé sur une
+  table (les onglets et le pied de page s'effacent pendant l'écoute).
 
 ```mermaid
 flowchart LR
@@ -604,6 +609,61 @@ menus, les messages), `project.css` (le projet, ses réglages, l'ajout de vidéo
 ce qu'elle contient), que les navigateurs lisent depuis 2023 : les variantes d'une partie pour un téléphone ou un
 écran tactile sont dans sa règle, à côté de ce qu'elles changent. Pas de préprocesseur : rien à construire, comme pour
 les scripts.
+
+## Les modèles : conseil, installation, mesure
+
+La chaîne d'une vidéo ne dépend de rien de tout cela : ces modules aident à choisir, installer et vérifier les modèles
+avec lesquels l'outil parle ensuite. Le guide pour une personne est [models.fr.md](models.fr.md).
+
+| Module | Ce qu'il fait |
+|---|---|
+| [`machine.py`](../subtitles/machine.py) | Lit la machine : système, processeur, mémoire vive, chaque puce graphique avec sa mémoire vidéo, place sur le disque. Un lecteur par système (le registre sous Windows, `/sys` et `/proc` sous Linux, `sysctl` sous macOS, `nvidia-smi` partout), une seule `Machine` rendue. |
+| [`models.toml`](../subtitles/models.toml) | Les modèles connus : ce que chacun prend sur chaque sorte de puce, son rang pour chaque usage, sa licence, jusqu'où se fier à chaque chiffre (`measured`, `published`, `computed`). Aussi les serveurs cherchés, les petits modèles avec leurs versions fixées et ce que les réglages font de chacun une fois installé (`settles`), et la taille de carte à partir de laquelle un modèle de traduction et le doublage tournent ensemble (`together_mib`). |
+| [`advice.py`](../subtitles/advice.py) | `choose(machine, use)` : l'ensemble conseillé pour un usage. |
+| [`setup.py`](../subtitles/setup.py) | Ce qui manque à chaque onglet (`state` : chaque partie de chaque onglet regardée en même temps, chaque adresse interrogée une fois, `Asked`), les serveurs qui répondent (`servers`), le rapport complet, et la ligne de commande `python -m subtitles.setup`. |
+| [`bricks.py`](../subtitles/bricks.py) | Installe un petit modèle dans un environnement Python à part : `plan`, `install` (`run`, puis `settle`), `installed`. Chaque pip reçoit `models-constraints.txt` : la version de chaque paquet, telle que l'installeur a été essayé. |
+| [`measure.py`](../subtitles/measure.py) | Lance les moteurs d'un onglet comme l'onglet les lance (ensemble ; pour les vidéos, une étape à la fois sur une carte qui ne peut pas tenir le modèle de traduction et le doublage) et lit la carte au plus haut. |
+| [`heat.py`](../subtitles/heat.py) | Arrête un modèle local lancé par l'outil quand la carte approche de la température où elle ralentit. |
+| [`web/routes/setup.py`](../subtitles/web/routes/setup.py), [`v2/setup.js`](../subtitles/web/static/v2/setup.js) | La même chose sur la page : Réglages › Installation. |
+
+**Les modèles sont des données, le code ne fait que les lire.** La liste change tous les quelques mois ; la façon de
+choisir, non. `advice.choose` remplit les métiers dans un ordre fixe, la traduction d'abord parce que c'est la plus
+grosse : pour chaque métier, il prend le modèle le mieux classé de `models.toml` dont une des `places` tient dans ce
+qui reste de la carte et de la mémoire vive. Il n'y a aucun `if` par modèle, par carte ou par taille : une carte de
+12 Go reçoit la voix imitée à côté du modèle de traduction parce que la somme de deux chiffres du fichier tient, pas
+parce qu'une ligne de code le dit. Ajouter un modèle, c'est ajouter une table au fichier, et un test
+(`tests/test_setup.py`) fixe ce qui est conseillé à quelques machines types, pour qu'un changement du fichier qui
+change un conseil se voie.
+
+**Une table de fonctions plutôt qu'une cascade de `if`**, trois fois :
+
+- `setup.CHECKS` a une fonction par métier (`sound`, `transcription`, `translation`, `voice`, `speakers`), qui rend
+  chacune les trois mêmes choses (prêt ou non, le nom du moteur, pourquoi non), et `setup.TABS` dit de quels métiers
+  un onglet a besoin. Un nouvel onglet est une ligne de `TABS` ; `setup.TRANSLATORS` fait de même pour les types de
+  traducteurs, et `setup.ENGINES` dit où les réglages rangent les moteurs d'un rôle : un serveur de `models.toml` dont
+  le rôle n'en a pas n'est pas cherché.
+- `bricks.RUNNERS` a une fonction par sorte d'étape (`venv`, `pip`, `hub`, `file`), et `bricks.SETTLERS` une par
+  sorte de modèle (`voice`, `speakers`), qui l'écrit dans les réglages : quelle sorte, sous quel identifiant et quel
+  type, c'est `settles` de `models.toml` qui le dit, pour que les noms et les dossiers d'un modèle soient dans le
+  fichier et nulle part dans le code.
+- Une installation est d'abord un **plan**, une liste d'étapes en simples données (`bricks.plan`), puis son exécution
+  (`bricks.run`). La page montre le plan (taille, dossier, licence) avant tout téléchargement, et les tests vérifient
+  les plans de chaque modèle sur chaque sorte de machine sans réseau.
+- La page et la ligne de commande installent par le même `bricks.install` : une installation à la fois dans le dossier
+  (un verrou du système sur un fichier, rendu même si son détenteur est tué), les réglages lus après les
+  téléchargements pour garder ce qui a changé entre-temps, et un témoin (`<modèle>.installed`) écrit après la dernière
+  étape : un modèle arrêté à mi-chemin, ou qui ne fait que partager l'environnement d'un autre, n'est pas dit
+  installé. Une étape qui n'écrit rien pendant des minutes (un téléchargement) s'arrête quand même tout de suite : sa
+  sortie est lue dans un fil à part.
+
+**Ce qui décide est séparé de ce qui touche la machine.** `heat.Guard.too_hot(reading, now)` ne fait que comparer
+une lecture et une heure ; lire `nvidia-smi` et arrêter un serveur lui sont donnés. De même pour la mesure :
+`measure.Card` lit, `measure.text` écrit. Les deux se testent sans carte graphique.
+
+La surveillance de la température n'a pas de seuil à elle : la carte dit combien de degrés il lui reste avant de
+ralentir d'elle-même (`temperature.gpu.tlimit`), donc une seule règle (3 °C restants pendant 15 s) vaut pour toutes
+les cartes qui le disent. `local_transcription.LocalServer` ne lance la garde que pour un serveur qu'il a lancé
+lui-même, et garde la raison de l'arrêt, que le traducteur rend à la place de « injoignable ».
 
 ## Les choix, et pourquoi
 

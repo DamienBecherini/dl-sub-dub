@@ -12,6 +12,7 @@ liste ce qui vous protège, vous, vos clés et votre machine, où cela se trouve
 |---|---|---|
 | Un autre ordinateur atteint le service | Il n'écoute que sur `127.0.0.1`, sauf si `[web]` ouvre l'onglet Conversation seul à un mandataire qui connecte l'utilisateur (voir Le réseau) | [`web/server.py`](subtitles/web/server.py), `serve` ; [`web/remote.py`](subtitles/web/remote.py) |
 | Un site que vous visitez pilote l'API (CSRF) | Les `POST`/`PUT` portant l'`Origin` d'un autre site sont refusés, comme toute requête que le navigateur dit faite par un autre site (`Sec-Fetch-Site`) | `Handler._foreign` |
+| Un site envoie un formulaire qui se lit comme du JSON | Un corps n'est lu comme du JSON que si la requête le dit (`Content-Type: application/json`), ce qu'une page d'un autre site ne peut pas envoyer sans demander d'abord au service ; tout le reste est refusé (415). Un second verrou après `Origin` | [`web/router.py`](subtitles/web/router.py), `Request.json` |
 | Un site atteint le service sous son propre nom (DNS rebinding) | Tout `Host` autre que `127.0.0.1` ou `localhost` sur le port est refusé (les noms de `[web] names` sont acceptés aussi quand la Conversation est ouverte depuis un téléphone) | `Handler._foreign` |
 | Un site affiche la page dans un cadre caché et guide vos clics (clickjacking) | `X-Frame-Options: DENY` et `frame-ancestors 'none'` sur chaque réponse | `Handler._security_headers` |
 | Un site lit les réponses de l'API | Aucun en-tête CORS n'est envoyé : le navigateur les cache aux autres sites | `Handler._send` |
@@ -19,6 +20,9 @@ liste ce qui vous protège, vous, vos clés et votre machine, où cela se trouve
 | Un fichier nommé `.mp4` qui est un programme | Les médias sont seulement lus (ffprobe, ffmpeg) ; **Ouvrir** ne lit que les extensions de vidéo et de son, par le lecteur du système | [`web/desktop.py`](subtitles/web/desktop.py), `open_path`, `PLAYABLE` |
 | Une commande construite à partir d'un nom ou d'un titre | Chaque programme est lancé avec une liste d'arguments, jamais par un shell | partout où `subprocess` sert |
 | Le site d'une vidéo donne un code de langue piégé (`../../x`) à l'une de ses pistes | Le code nomme un fichier et va dans des options de yt-dlp : seul un code simple (lettres, chiffres, tirets) est accepté, les autres pistes ne sont pas proposées | [`tracks.py`](subtitles/tracks.py), `is_language` |
+| Une langue demandée qui est un chemin (`?language=../../x`) | Elle nomme le fichier de la traduction gardée : seul un code simple est accepté, la même règle | [`web/routes/projects.py`](subtitles/web/routes/projects.py), `item_subtitles` |
+| Une liste de fichiers envoyée à la place d'un son (la Conversation) | ffmpeg reçoit ce qu'un son peut être (WebM, Ogg, MP4, WAV, MP3, FLAC) et l'ordre de lire ce fichier seul : une liste de lecture ou une liste de fichiers est refusée, pas suivie jusqu'à ce qu'elle nomme | [`web/conversation.py`](subtitles/web/conversation.py), `SOUND_ALONE` |
+| Un programme nommé comme l'un des nôtres (`ffmpeg.exe`) dans le dossier d'où l'outil est lancé | Windows regarde d'abord dans le dossier courant : ici un programme n'est cherché que dans le `PATH`, et Windows reçoit la même consigne pour ce qui est lancé par son nom | [`programs.py`](subtitles/programs.py) |
 | Un chemin qui sort du dossier de la page | Les fichiers statiques ne sont servis que depuis `web/static/` | [`web/routes/pages.py`](subtitles/web/routes/pages.py), `static_file` |
 | Un script glissé malgré tout dans la page | Une politique de sécurité du contenu (CSP) stricte : seuls les fichiers de script du service s'exécutent (pas de code en ligne, pas d'eval, rien d'ailleurs), et la page ne parle qu'au service | `CSP` dans `web/server.py` |
 | Un fichier glissé sur la page remplit le disque | La page dit où il sera copié et la place restante, et demande d'abord ; le service refuse une copie pour laquelle le disque n'a pas la place | [`web/routes/videos.py`](subtitles/web/routes/videos.py), `upload_room`, `upload_file` |
@@ -42,7 +46,9 @@ liste ce qui vous protège, vous, vos clés et votre machine, où cela se trouve
   plutôt que sur Internet. Un mandataire placé sur la machine du service elle-même (Tailscale à côté de lui dans
   un conteneur : docs/phone.fr.md, « La voie courte ») arrive de `127.0.0.1`, que le service accepte toujours : aucun
   utilisateur connecté n'est alors demandé, et ce mandataire décide seul de qui ouvre la page (tout appareil de votre
-  réseau Tailscale ; n'activez jamais Funnel). Pour tout le reste, s'en servir depuis une autre machine demanderait de l'exposer
+  réseau Tailscale ; n'activez jamais Funnel). Le service croit `Remote-User` venant de l'adresse de `proxies` et ne peut rien vérifier
+  de plus : rien d'autre ne doit pouvoir atteindre son port depuis cette adresse. Dans un conteneur, le port n'est publié par défaut que
+  sur sa machine, parce que Docker peut montrer tous les appelants sous une seule adresse ([docker/README.md](docker/README.md)). Pour tout le reste, s'en servir depuis une autre machine demanderait de l'exposer
   vous-même, ce que l'outil ne fait pas et ne recommande pas.
 - **Les requêtes venues de pages web.** Une page ouverte dans votre navigateur peut envoyer des requêtes à
   `127.0.0.1`. Quatre verrous l'en empêchent :
@@ -79,8 +85,8 @@ liste ce qui vous protège, vous, vos clés et votre machine, où cela se trouve
   dossier de départ, son titre et son filtre dans son environnement, et l'AppleScript de macOS les reçoit en
   arguments : jamais collés dans du code (PowerShell termine aussi une chaîne entre guillemets à une apostrophe
   typographique, comme dans un dossier « d’été »).
-- **Les adresses.** Seules les adresses `http://` et `https://` vont à yt-dlp, après ses options : une entrée ne peut
-  pas devenir une option. L'adresse écrite dans un fichier vidéo (celle d'où il a été téléchargé) n'est contactée que
+- **Les adresses.** Seules les adresses `http://` et `https://` vont à yt-dlp, après ses options et après `--` : une
+  entrée ne peut pas devenir une option. L'adresse écrite dans un fichier vidéo (celle d'où il a été téléchargé) n'est contactée que
   si vous demandez les pistes de son site.
 - **Ce que dit le site d'une vidéo est une donnée.** Son titre nomme le fichier : yt-dlp y remplace les caractères
   qu'un disque refuse, et l'outil le coupe à la longueur qu'un nom de fichier accepte. Le code de langue d'une piste
@@ -134,15 +140,31 @@ passer par la page, donc :
   interrogé pour ce projet ; la ligne de commande ne demande pas (la commande vaut accord).
 - **Vers les sites des vidéos** : ce que yt-dlp demande, comme quand vous les regardez ; des cookies seulement si vous
   avez ajouté vous-même `--cookies-from-browser`.
-- **Vers Hugging Face** : le téléchargement des modèles de voix au premier usage (doublage, voix traduite), avec le
-  jeton de votre compte pour Pocket TTS. **Vers Tailscale**, seulement dans la voie courte du téléphone
+- **Vers Hugging Face** : le téléchargement des modèles de voix au premier usage (doublage, voix traduite), chacun à
+  une révision fixée : le modèle de reconnaissance de voix du doublage et la voix neutre de Pocket TTS dans le code,
+  les modèles de Pocket TTS dans son paquet. Un moteur écrit à la main avec le nom d'un modèle (`k2-fsa/OmniVoice`)
+  prend sa dernière version. Le jeton de votre compte ne sert qu'à imiter une voix avec Pocket TTS (sa voix toute
+  faite n'en demande pas). Vous le donnez par `hf auth login` dans l'environnement du moteur, ou dans le champ que la
+  page montre là où un clonage est demandé : le jeton va alors à cet environnement par l'entrée standard d'un programme
+  (jamais sur une ligne de commande), le paquet `huggingface_hub` le garde dans son propre dossier, et dl-sub-dub ne
+  l'écrit ni dans ses réglages ni dans un journal. Ce champ et ses routes ne sont pas servis à un autre appareil.
+- **Quand vous installez un modèle depuis Réglages › Installation** (ou `python -m subtitles.setup --install`), et
+  seulement alors : ses paquets depuis PyPI et l'index de PyTorch, aux versions que nomme `subtitles/models.toml` ; son
+  modèle depuis Hugging Face, à une révision fixée ; le fichier des empreintes des voix depuis son dépôt, gardé
+  seulement si son SHA-256 est celui attendu. La page dit d'abord la taille et la licence. Les paquets que ceux-là
+  entraînent viennent aux versions de `subtitles/models-constraints.txt`, celles avec lesquelles l'installeur a été
+  essayé. Aucun n'est comparé à une empreinte connue (`--require-hashes` de pip) : un paquet remplacé sur son index
+  sous la même version serait installé.
+- **Vers Tailscale**, seulement dans la voie courte du téléphone
   (docs/phone.fr.md) : un compte chez eux, et la page portée par son réseau, chiffrée entre vos appareils.
 - **Rien d'autre** : ni télémétrie, ni compte pour l'outil lui-même, ni vérification de mise à jour.
 
 ## Vos droits sur les vidéos
 
 Ne traitez que des vidéos que vous avez le droit d'utiliser, et ne clonez une voix (doublage) qu'avec ce droit aussi.
-L'outil ne le vérifie pas à votre place.
+L'outil ne le vérifie pas à votre place : un doublage dit la traduction avec une voix neutre, et ne clone les voix
+d'une vidéo que pour un projet (ou une vidéo) où vous avez coché que les personnes entendues sont d'accord. Une voix
+est une donnée personnelle ; cette case est votre parole.
 
 Dans une conversation, votre voix est clonée pour dire votre traduction ; celle de la personne en face seulement
 comme le disent les réglages (`other_voice` : neutre sauf si elle est d'accord, par défaut ; ou clonée : demandez-lui d'abord, le modèle de
@@ -150,6 +172,11 @@ Pocket TTS exige son consentement explicite). Ce
 qu'il faut des voix à la voix traduite (l'extrait dont une voix est clonée, les phrases dites) vit dans un dossier
 temporaire, effacé deux minutes après la fin de la conversation ; aucun extrait n'est gardé d'une personne dite avec
 la voix neutre. Les sons des tours ne sont gardés que si vous le demandez (non par défaut).
+
+Autour de la table, les personnes que vous nommez peuvent être reconnues les jours suivants, si vous cochez la case :
+ce qui est gardé est une empreinte de 256 nombres par personne, jamais leur son ni leurs phrases, effacée 7 jours
+après avoir été gardée la première fois ([docs/table.fr.md](docs/table.fr.md)). Une voix est une chose personnelle :
+prévenez les personnes à table, et ne cochez que si elles sont d'accord.
 
 ## Ce dont il ne protège pas
 

@@ -29,7 +29,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from .. import (config, estimation, i18n, language, live_audio, live_duck, live_mic, live_translation,
+from .. import (config, estimation, gpu, i18n, language, live_audio, live_duck, live_mic, live_translation,
                local_transcription, process_loopback, transcription, voices)
 from . import live_voice
 from .conversation import plain_language
@@ -320,7 +320,7 @@ class Listenings:
         cable by default), never the one listened to as the others (your voice would come back as theirs)."""
         if "me" not in listening.sources:
             raise LiveError(400, i18n.t("live.err.say_no_mic"))
-        chain = voices.chain(cfg, str(body.get("voice_engine") or "auto"))
+        chain = gpu.voices_beside(cfg, listening.translator, voices.chain(cfg, str(body.get("voice_engine") or "auto")))
         if not chain:
             raise LiveError(400, i18n.t("live.err.no_voice"))
         wanted = str(body.get("say_to") or "")
@@ -362,7 +362,7 @@ class Listenings:
         s = listening.sources.get("other")
         if s is None:
             raise LiveError(400, i18n.t("live.err.others_no_output"))
-        chain = voices.chain(cfg, choice)
+        chain = gpu.voices_beside(cfg, listening.translator, voices.chain(cfg, choice))
         if not chain:
             raise LiveError(400, i18n.t("live.err.no_voice"))
         if not listening.without_us:                   # its loopback: our voice in it, taken out

@@ -56,7 +56,7 @@ def test_an_mkv_with_a_voice_per_language(tmp_path, monkeypatch):
     voices = {c: tmp_path / f"{c}.m4a" for c in ("fr", "de")}
     monkeypatch.setattr(dubbing, "dub", lambda cfg, video, work, src, srt, target, *a, **k: voices[target])
     made = []
-    monkeypatch.setattr(muxing, "mux", lambda video, dubbed, target, spoken, subs, log, redo: made.append((dubbed, redo)) or steps.mkv_path(video))
+    monkeypatch.setattr(muxing, "mux", lambda video, dubbed, target, spoken, subs, log, redo, **k: made.append((dubbed, redo)) or steps.mkv_path(video))
     files = [SimpleNamespace(language="en", path=tmp_path / "v.en.srt", translated=False),
              SimpleNamespace(language="fr", path=tmp_path / "v.fr.srt", translated=True),
              SimpleNamespace(language="de", path=tmp_path / "v.de.srt", translated=True)]
@@ -79,7 +79,7 @@ def test_a_voice_made_before_its_translation_changed_is_made_again(tmp_path, mon
     redone = []
     monkeypatch.setattr(dubbing, "dub", lambda cfg, video, work, src, srt, target, log, cancelled, redo, **k: redone.append((target, redo)) or steps.dubbing_file(work, target))
     made = []
-    monkeypatch.setattr(muxing, "mux", lambda video, dubbed, target, spoken, subs, log, redo: made.append(redo) or steps.mkv_path(video))
+    monkeypatch.setattr(muxing, "mux", lambda video, dubbed, target, spoken, subs, log, redo, **k: made.append(redo) or steps.mkv_path(video))
     files = [SimpleNamespace(language="fr", path=tmp_path / "v.fr.srt", translated=False),
              SimpleNamespace(language="en", path=tmp_path / "v.en.srt", translated=True)]
     r, p = SimpleNamespace(redo=False, cfg={}), SimpleNamespace(work=tmp_path / "work")
@@ -117,8 +117,10 @@ def test_settings_of_the_dubbing_step(g, tmp_path):
     run = g.projects.create(tmp_path.as_posix(), [{"source": a.as_posix()}], {}, "Mine", [Stage.SUBTITLES, Stage.DUBBING], start=False)
     d = run.summary()["dubbing"]
     card = d.pop("gpu")
+    assert d.pop("engines") == [{"id": "omnivoice", "name": "OmniVoice", "on_card": True}, {"id": "pocket", "name": "Pocket TTS", "on_card": False}]
+    assert (d.pop("engine_id"), d.pop("own_engine"), d.pop("default_engine")) == ("omnivoice", "", "OmniVoice")   # none chosen: the settings'
     assert d == {"available": True, "enabled": True, "model": "k2-fsa/OmniVoice", "engine": "OmniVoice", "steps": 32, "language": "",
-                 "languages": [], "mkv": True, "replace": False, "audio_output": "m4a"}
+                 "languages": [], "mkv": True, "replace": False, "audio_output": "m4a", "clone": False, "voice": "omnivoice", "on_card": True}
     assert card["setting"] == "auto" and card["sharing"] == "one_at_a_time" and not card["local"] and card["free"] == ""
     assert run.options["stop"] == "mux"
     assert g.projects.set_project_settings(run.id, {"mkv": False, "dub_language": "DE", "replace": True})

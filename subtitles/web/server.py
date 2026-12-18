@@ -79,9 +79,12 @@ class Handler(BaseHTTPRequestHandler):
         if not access.host_ok(self.headers.get("Host"), port):
             return True
         # Sec-Fetch-Site, set by the browser itself: a request made by another site (or another port of this PC, "same-
-        # site") is refused, except opening the page from a link (a navigation). A second lock after Origin.
+        # site") is refused, except opening a page from a link (a navigation). Never the API: a hidden frame is a
+        # navigation too, and a GET of the API given a path of that site's choosing would go and read it (on Windows,
+        # a network path sends the print of the session's password to whoever it names). A second lock after Origin.
         site = (self.headers.get("Sec-Fetch-Site") or "").lower()
-        navigation = self.command == "GET" and (self.headers.get("Sec-Fetch-Mode") or "").lower() == "navigate"
+        navigation = (self.command == "GET" and (self.headers.get("Sec-Fetch-Mode") or "").lower() == "navigate"
+                      and not urlparse(self.path).path.startswith("/api/"))
         if site in ("cross-site", "same-site") and not navigation:
             return True
         origin = (self.headers.get("Origin") or "").lower()
@@ -193,12 +196,14 @@ def serve(port: int, idle_min: float | None = None):
         log.info(i18n.t("srv.remote", listen=access.listen, names=", ".join(sorted(access.names)) or "-",
                         proxies=", ".join(sorted(access.proxies)) or "-"))
     threading.Thread(target=_watch_idle, args=(server,), daemon=True, name="idle").start()
+    threading.Thread(target=service.tables.tidy, daemon=True, name="table-tidy").start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         service.manager.close()
+        service.tables.close()
         for m in config.load().get("transcriptions", []):
             if m.get("command"):
                 local_transcription.LocalServer.for_engine(m).stop()

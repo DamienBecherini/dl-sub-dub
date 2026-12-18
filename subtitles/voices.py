@@ -5,7 +5,7 @@
   id or a folder), `device`, `steps` (a dubbing, 32), `conversation_steps` (a sentence of the Conversation, 16);
 - "pocket": Pocket TTS, clones a voice on the processor, 7 languages: `neutral_voice` (a voice of kyutai/tts-voices).
 
-Who does what: `[dubbing] engine` (an OmniVoice: the only one that fits a voice to a duration; "" = no dubbing),
+Who does what: `[dubbing] engine` (one of the types of DUBS; "" = no dubbing),
 `[conversation] voice_engine` and `voice_fallback` (the voice of the Conversation, then the one when the first cannot).
 
 Settings written before this list: the engines are drawn from the `[dubbing]` table (its command, model, steps, device,
@@ -15,8 +15,12 @@ dubbing reads them where it always did."""
 
 TYPES = ("omnivoice", "pocket")
 LABELS = {"omnivoice": "OmniVoice", "pocket": "Pocket TTS"}
+ON_CARD = ("omnivoice",)                        # the types made for the graphics card (the others: for the processor)
+DUBS = ("omnivoice", "pocket")                  # the types that can dub a video: each has its adapter in dubbing_voices.py
+WITHOUT_MODEL = ("pocket",)                     # the types whose model is not a setting (it comes with their package)
 POCKET_NEUTRAL = "alba-mackenna/casual"          # a voice of Kyutai's own (kyutai/tts-voices), the same every time
 POCKET_LANGUAGES = ("en", "fr", "de", "es", "it", "pt", "nl")
+SPEAKS = {"pocket": POCKET_LANGUAGES}            # the types that speak some languages only (the others: any)
 CONVERSATION_STEPS = 16                         # half the steps of a dubbing: a sentence in under a second, still clear
 
 
@@ -60,7 +64,7 @@ def roles(cfg: dict) -> dict:
     first = c.get("voice_engine") if "voice_engine" in c else ("omnivoice" if on else "")
     second = c.get("voice_fallback") if "voice_fallback" in c else ("pocket" if on else "")
     e = get(cfg, dub)
-    return {"dubbing": dub if e and e["type"] == "omnivoice" else "",
+    return {"dubbing": dub if e and e["type"] in DUBS else "",
             "conversation": first if get(cfg, first) else "",
             "fallback": second if get(cfg, second) and second != first else ""}
 
@@ -75,6 +79,34 @@ def chain(cfg: dict, choice: str = "auto") -> list[dict]:
     return [e for e in (get(cfg, x) for x in ids) if e and e["command"]]
 
 
+def on_card(e: dict) -> bool:
+    """This engine takes the graphics card now (beside a local translation model, it is the one that may not fit):
+    one made for the card, unless its `device` sends it to the processor."""
+    return e["type"] in ON_CARD and e.get("device") != "cpu"
+
+
+def table_chain(cfg: dict) -> list[dict]:
+    """The voice of the table: the one of its settings, otherwise one on the processor (the translation takes the
+    card), otherwise the Conversation's."""
+    wanted = get(cfg, (cfg.get("table") or {}).get("voice_engine") or "")
+    on_processor = [e for e in engines(cfg) if e["type"] not in ON_CARD and e["command"]] if saved(cfg) else []     # made for it: fast there
+    return [wanted] if wanted and wanted["command"] else on_processor[:1] or chain(cfg)
+
+
+def dubbing_chain(cfg: dict) -> list[dict]:
+    """The engine that dubs the videos, alone; none when the dubbing is not set up."""
+    d = cfg.get("dubbing") or {}
+    e = get(cfg, roles(cfg)["dubbing"])
+    return [e] if e and e["command"] and (saved(cfg) or (d.get("command") and d.get("model"))) else []
+
+
+CHAINS = {"videos": dubbing_chain, "table": table_chain}       # the voices of a tab, in order; the other tabs: the Conversation's
+
+
+def of_tab(cfg: dict, tab: str) -> list[dict]:
+    return CHAINS.get(tab, chain)(cfg)
+
+
 def apply(cfg: dict) -> dict:
     """The [dubbing] table from the engine of the dubbing, once the list is saved (see the module)."""
     if not saved(cfg):
@@ -83,8 +115,31 @@ def apply(cfg: dict) -> dict:
     e = get(cfg, roles(cfg)["dubbing"])
     d["enabled"] = bool(e)
     if e:
-        d.update(command=e["command"], wsl=e["wsl"], model=e["model"], device=e["device"], steps=e["steps"])
+        _fill(d, e)
     return cfg
+
+
+def _fill(d: dict, e: dict):
+    """A [dubbing] table takes what the dubbing program needs of a voice engine."""
+    d.update(command=e["command"], wsl=e["wsl"], type=e["type"], model=e.get("model", ""), device=e.get("device", "auto"),
+             steps=e.get("steps", 0), neutral_voice=e.get("neutral_voice", ""))
+
+
+def dubbers(cfg: dict) -> list[dict]:
+    """The engines of the list that can dub a video: what a project chooses from."""
+    return [e for e in engines(cfg) if e["type"] in DUBS]
+
+
+def with_dubbing(cfg: dict, ident: str) -> dict:
+    """The settings as a project sees them that chose its own engine for the dubbing (`dub_engine`): the [dubbing]
+    table taken from that engine, the rest shared; `cfg` itself is not changed. An id no engine able to dub has ("",
+    or an engine deleted since) leaves the engine of the settings."""
+    e = next((x for x in dubbers(cfg) if ident and x["id"] == ident), None)
+    if e is None:
+        return cfg
+    d = {**(cfg.get("dubbing") or {}), "enabled": True, "engine": e["id"]}
+    _fill(d, e)
+    return {**cfg, "dubbing": d}
 
 
 def with_engines(cfg: dict) -> dict:

@@ -16,8 +16,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from subtitles import config, muxing, translation
-from subtitles.web import conversation, server, service, voice
+from subtitles import config, muxing, translation, voice
+from subtitles.web import conversation, server, service
 from subtitles.web.conversation import Conversations
 
 
@@ -64,6 +64,13 @@ class Translator:
 
     def finish(self):
         Translator.finished += 1
+
+
+def until(true, seconds=10):
+    end = time.time() + seconds
+    while not true():
+        assert time.time() < end, "too long"
+        time.sleep(0.02)
 
 
 def sound() -> bytes:
@@ -167,6 +174,32 @@ def test_a_conversation_in_turns(conv):
     code, d = conv.call("POST", f"/api/conversation/{c['id']}/end", {})
     assert code == 200 and d["ended"] and Translator.finished == 1
     assert conv.turn(c["id"], "me", "fr", "Encore ?")[0] == 404    # ended
+
+
+def test_a_local_model_is_started_with_the_conversation_and_stopped_with_it(conv, monkeypatch):
+    cfg = config.load()
+    cfg["translators"][0]["command"] = ["a-model"]
+    config.save(cfg)
+    ready, prepared = threading.Event(), []
+
+    class Slow(Translator):
+        def prepare(self):
+            prepared.append(1)
+            assert ready.wait(10)
+    monkeypatch.setattr(translation, "create", Slow)
+    c = conv.call("POST", "/api/conversation", {"me": "fr", "other": "en", "translator": "local"})[1]
+    until(lambda: prepared)                                      # before anyone has spoken
+    threading.Timer(0.3, ready.set).start()
+    code, t = conv.turn(c["id"], "me", "fr", "Bonjour.")         # the first turn waits for it
+    assert code == 200 and t["translated"] and len(prepared) == 1
+    conv.call("POST", f"/api/conversation/{c['id']}/end")
+    assert Translator.finished == 1
+    ready.clear()
+    c = conv.call("POST", "/api/conversation", {"me": "fr", "other": "en", "translator": "local"})[1]
+    until(lambda: len(prepared) == 2)
+    conv.call("POST", f"/api/conversation/{c['id']}/end")        # ended while it starts: stopped all the same
+    ready.set()
+    until(lambda: Translator.finished == 2)
 
 
 def test_the_language_of_the_other_found_at_their_first_turn(conv):
@@ -469,3 +502,21 @@ def test_a_conversation_without_a_turn_ends_by_itself(conv):
     assert conv.call("GET", "/api/conversation")[1]["conversation"] is None
     assert service.conversations.current.ended_by == "idle" and Translator.finished == 1
     assert conv.turn(c["id"], "me", "fr", "Encore ?")[0] == 404
+
+
+def test_a_list_of_files_sent_as_a_sound_is_not_read(conv, tmp_path):
+    """ffmpeg left to guess takes a list of files for a sound and reads what it names: a file of this disk would come
+    back in the answer. Refused as any body that is no sound."""
+    def shareable(body):
+        req = urllib.request.Request(conv.base + "/api/conversation/shareable", method="POST", data=body, headers={"Content-Type": "audio/webm"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+    kept = tmp_path / "kept.wav"
+    kept.write_bytes(sound())
+    assert shareable(sound()) == 200
+    assert shareable(f"ffconcat version 1.0\nfile '{kept.as_posix()}'\n".encode()) == 400
+    assert shareable(f"#EXTM3U\n#EXTINF:1,\n{kept.as_posix()}\n#EXT-X-ENDLIST\n".encode()) == 400
+    assert set(conversation.SOUND_FORMATS.split(",")) >= {"webm", "ogg", "mp4", "wav"}        # what a browser records

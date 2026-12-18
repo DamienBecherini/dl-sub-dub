@@ -25,8 +25,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from .. import config, estimation, i18n, language, local_transcription, muxing, source, transcription, translation, voices
-from . import voice
+from .. import config, estimation, gpu, i18n, language, local_transcription, muxing, source, transcription, translation, voice, voices
 
 log = logging.getLogger("subtitles.web")
 
@@ -56,6 +55,13 @@ class ConversationError(Exception):
         self.status = status
 
 
+# What ffmpeg may take a sound sent to the service for: the containers a browser records in (WebM, Ogg, MP4), the WAV
+# of a translation said, MP3 and FLAC, read from the file itself. Left to guess among all it knows, it would take a
+# list of files (concat, a playlist) for a sound, and go and read what the list names, on this disk or on the network.
+SOUND_FORMATS = "matroska,webm,ogg,mov,mp4,wav,mp3,flac"
+SOUND_ALONE = ["-protocol_whitelist", "file", "-format_whitelist", SOUND_FORMATS]
+
+
 def shareable(audio: bytes, kind: str) -> bytes:
     """A sound the page holds (a turn as recorded: WebM/Opus; a translation said: WAV) as an M4A (AAC, mono), which the
     messaging applications of a phone play: the page hands it to another application (« Share », on its end screen).
@@ -64,7 +70,7 @@ def shareable(audio: bytes, kind: str) -> bytes:
         raw = Path(tmp) / ("sound" + (kind if kind.startswith(".") else ".webm"))
         raw.write_bytes(audio)
         out = Path(tmp) / "sound.m4a"
-        done = subprocess.run([source.tool("ffmpeg"), "-loglevel", "error", "-y", "-i", str(raw), "-vn", "-ac", "1", "-c:a", "aac",
+        done = subprocess.run([source.tool("ffmpeg"), "-loglevel", "error", "-y", *SOUND_ALONE, "-i", str(raw), "-vn", "-ac", "1", "-c:a", "aac",
                                "-b:a", "64k", "-movflags", "+faststart", str(out)],
                               capture_output=True, text=True, encoding="utf-8", errors="replace")
         if done.returncode or not out.is_file():
@@ -154,6 +160,7 @@ class Conversation:
                                         other=i18n.language_name(self.other) if self.other else i18n.t("conv.detected"),
                                         date=datetime.now().strftime("%Y-%m-%d %H:%M")) + "\n\n", encoding="utf-8")
         self.translator = None
+        self.translator_lock = threading.Lock()      # a local model started with the conversation, awaited by its first turn
         self.lock = threading.Lock()                 # one turn at a time: each one is the context of the next
         self.ended = None
         # The translated voice, if asked: its worker, its folder (the recordings it clones, the sentences it says), the
@@ -295,11 +302,14 @@ class Conversations:
         if before:
             self._close(before)
             self._dispose(before)
-        chain = voices.chain(cfg, str(body.get("voice_engine") or "auto"))   # « auto »: the first, then the fallback
+        # « auto »: the first, then the fallback; not the one of the card beside a local model
+        chain = gpu.voices_beside(cfg, m, voices.chain(cfg, str(body.get("voice_engine") or "auto")))
         if body.get("voice") is True and chain:
             conv.clone_other = body.get("clone_other") is True       # their own voice only when asked: with their agreement
             conv.work = Path(tempfile.mkdtemp(prefix="dsd-conversation-"))
             conv.voice = voice.Voice(chain, conv.work)            # the model loads while the first turn is spoken
+        if m.get("command") or m.get("supervision"):  # a local model started on demand takes a while: while they begin to speak
+            threading.Thread(target=self._warm_up, args=(cfg, conv), daemon=True).start()
         idle_s = idle_minutes(cfg) * 60
         if idle_s:
             threading.Thread(target=self._watch, args=(conv, idle_s), daemon=True).start()
@@ -336,10 +346,7 @@ class Conversations:
             conv.ended = time.time()
             conv.ended_by = "idle" if idle_s is not None else ""
             if conv.translator is not None:
-                try:
-                    conv.translator.finish()
-                except Exception:                  # noqa: BLE001 (a model that stops badly must not keep the page waiting)
-                    log.warning("conversation: the translator did not stop cleanly", exc_info=True)
+                self._finish(conv.translator)
                 conv.translator = None
         conv.closing.set()
         if conv.voice is not None:                  # the graphics card freed; the sentences already said stay to fetch
@@ -350,6 +357,13 @@ class Conversations:
             timer.start()
         conv.hand()
         return True
+
+    @staticmethod
+    def _finish(translator):
+        try:
+            translator.finish()
+        except Exception:                          # noqa: BLE001 (a model that stops badly must not keep the page waiting)
+            log.warning("conversation: the translator did not stop cleanly", exc_info=True)
 
     @staticmethod
     def _dispose(conv: Conversation):
@@ -470,7 +484,7 @@ class Conversations:
             raw = Path(tmp) / ("turn" + (kind if kind.startswith(".") else ".webm"))
             raw.write_bytes(audio)
             wav = Path(tmp) / "turn.wav"           # 16 kHz mono: what every transcription server reads
-            done = subprocess.run([source.tool("ffmpeg"), "-loglevel", "error", "-y", "-i", str(raw), "-ac", "1", "-ar", "16000", str(wav)],
+            done = subprocess.run([source.tool("ffmpeg"), "-loglevel", "error", "-y", *SOUND_ALONE, "-i", str(raw), "-ac", "1", "-ar", "16000", str(wav)],
                                   capture_output=True, text=True, encoding="utf-8", errors="replace")
             if done.returncode or not wav.is_file():
                 raise ConversationError(400, i18n.t("conv.err.sound", detail=done.stderr.strip()[-200:]))
@@ -486,15 +500,31 @@ class Conversations:
         heard = plain_language(r.get("language") or "") or language.detect(said)
         return said, heard
 
-    def _translate(self, cfg: dict, conv: Conversation, said: str, target: str) -> str:
-        try:
+    def _translator(self, cfg: dict, conv: Conversation):
+        """The translator of the conversation, ready: created at the first need, once."""
+        with conv.translator_lock:
             if conv.translator is None:
                 m = config.engine(cfg, "translators", "active_translator", conv.translator_id or None)
-                conv.translator = translation.create(m, lambda line: log.info("%s", line))
-                conv.translator.prepare()
+                translator = translation.create(m, lambda line: log.info("%s", line))
+                translator.prepare()
+                conv.translator = translator
+                if conv.ended:                     # ended while a local model was starting: nobody else would stop it
+                    self._finish(translator)
+                    raise ConversationError(404, i18n.t("conv.err.unknown"))
+            return conv.translator
+
+    def _warm_up(self, cfg: dict, conv: Conversation):
+        try:
+            self._translator(cfg, conv)
+        except (translation.TranslationError, config.ConfigError, OSError, ConversationError) as e:
+            log.warning("conversation: the translator is not ready (%s); tried again at the first turn", e)
+
+    def _translate(self, cfg: dict, conv: Conversation, said: str, target: str) -> str:
+        try:
+            translator = self._translator(cfg, conv)
             context = conv.context(target)
             request = (("Contexte (déjà en langue cible) :\n" + "\n".join(context) + "\n\n") if context else "") + f"À traduire :\n1. {said}"
-            answer = conv.translator.complete(SYSTEM.format(langue=language.name(target)), request)
+            answer = translator.complete(SYSTEM.format(langue=language.name(target)), request)
         except (translation.TranslationError, config.ConfigError, OSError) as e:
             raise ConversationError(503, i18n.t("conv.err.translation", detail=str(e)[:300])) from None
         got = translation.parse_answer(answer, 1)

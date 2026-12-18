@@ -315,6 +315,25 @@ def test_stopped_in_each_state(api, video, state):
     assert api.jobs.active() is None
 
 
+@pytest.mark.parametrize("video,end", [("audio", "done"), ("slow", "cancelled"), ("private", "failed")])
+def test_a_request_says_its_end_once_it_left_nothing_behind(api, monkeypatch, video, end):
+    """The end is what another program waits for: its folder, its turn and its line of the journal are settled before."""
+    erase = transcript_jobs.shutil.rmtree
+
+    def slowly(*a, **k):
+        time.sleep(0.6)
+        erase(*a, **k)
+    monkeypatch.setattr(transcript_jobs.shutil, "rmtree", slowly)
+    d = api.ask(video)[1]
+    if end == "cancelled":
+        api.wait(d["id"], ("fetching",))
+        api.call("POST", f"/api/transcripts/{d['id']}/cancel")
+    seen = api.wait(d["id"])
+    assert seen["state"] == end and seen["finished_at"]
+    assert not (api.root / "work" / d["id"]).exists() and api.queue.held_by is None
+    assert api.call("GET", "/api/agents", token=None)[1]["journal"][0]["at"] == seen["created_at"]
+
+
 def test_the_page_stops_a_request_and_sees_it(api):
     d = api.ask("slow")[1]
     api.wait(d["id"], ("fetching",))

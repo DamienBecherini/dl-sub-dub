@@ -395,7 +395,16 @@ export function ProjectEditor({ p, id, onClose = () => {}, live = false }) {
     </div>`;
 }
 
-/* Once the project exists: folded on one line, unfolded to change it. */
+/* Close the project in the page (it stays open in the service, saved, and goes on if it runs): back to an empty page,
+   with the tabs (modes.js) and the steps of a new project. */
+function closeProject() {
+  const s = getState();
+  update({ stages: { download: true, subtitles: true, dubbing: !!s.config?.projects?.dubbing } });   // Settings, New projects
+  update({ projectId: null, project: null, selection: [], pending: [], title: "", adding: null, location: { base: "", named: null }, editProject: false,
+           notes: [], error: "" });
+}
+
+/* Once the project exists: folded on one line, unfolded to change it, and closed from there. */
 function ProjectPlace({ p }) {
   const [open, setOpen] = useState(false);
   if (open) return html`<${ProjectEditor} p=${p} id="v2-place" onClose=${() => setOpen(false)} />`;
@@ -408,6 +417,7 @@ function ProjectPlace({ p }) {
       <button type="button" class="secondary small" title=${T("v2.location.edit_title")} onClick=${() => setOpen(true)}>${T("v2.location.edit")}</button>
       <button type="button" class="secondary small" title=${T("v2.location.open_title")}
               onClick=${() => api("POST", "/api/open", { path: p.root }).catch((e) => update({ error: e.status === 404 ? T("v2.location.not_yet") : e.message }))}>${T("v2.location.open")}</button>
+      <button type="button" class="secondary small" title=${T("v2.project.close_title")} onClick=${closeProject}>${T("v2.project.close")}</button>
     </p>`;
 }
 

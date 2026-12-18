@@ -1,6 +1,7 @@
 """The download of one item of a project (Command): started in its own thread, it can be cancelled at any time (yt-dlp
 killed, partial files deleted, see source.download_youtube) or stopped by the pause of its project (partial files
-kept: it resumes from them), and tells Fetching (fetching.py) how it ended.
+kept: it resumes from them), and tells Fetching (fetching.py) how it ended. One that yt-dlp says would run slowed down
+or in a poorer format (it cannot solve the site's challenge) stops before it starts: `degraded` holds its warnings.
 
 Fetching starts at most `MAX_AT_ONCE` of them: downloads share the network, not the transcription server
 nor the graphics card, so they run while the videos already there are being transcribed.
@@ -32,6 +33,8 @@ class DownloadJob:
         self.progress = DownloadProgress(self.folder)      # where it stands, and the log of yt-dlp as a terminal shows it
         self.need = 0                          # bytes it may take (space.download_need), checked before it starts
         self.on_progress = None                # on_progress(): a line of yt-dlp came (the page has something new to show)
+        self.stop_if_degraded = True           # false once the user chose to go on all the same (Fetching.allow_degraded)
+        self.degraded: list[str] | None = None     # stopped for that: the warnings of yt-dlp
         self._cancelled = Cancellation()       # yt-dlp is killed the moment it is asked
 
     @property
@@ -62,7 +65,12 @@ class DownloadJob:
         try:
             space.check(self.folder, self.need)
             self.video = source.download_youtube(self.url, self.command, self.write, self.folder, self.name, self._cancelled,
-                                                 self.extra, on_line=self._line, keep_partial=lambda: self.stopped)
+                                                 self.extra, on_line=self._line, keep_partial=lambda: self.stopped,
+                                                 stop_if_degraded=self.stop_if_degraded)
+        except source.DownloadDegraded as e:
+            self.degraded = e.lines
+            self.error = str(e)
+            self.write(self.error)
         except source.DownloadCancelled as e:
             self._cancelled.cancel()
             self.partial = e.partial

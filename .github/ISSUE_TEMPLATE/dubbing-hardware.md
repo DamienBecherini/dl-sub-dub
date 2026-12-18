@@ -1,6 +1,6 @@
 ---
 name: Dubbing on my hardware / Doublage sur mon matériel
-about: Tell us how the dubbing runs on a machine we could not try (Apple Silicon, AMD card, Windows without WSL, processor alone…)
+about: Tell us how the dubbing runs on a machine we could not try (Apple Silicon, AMD card, a Linux of its own, processor alone…)
 title: "Dubbing on: "
 labels: hardware-report
 ---

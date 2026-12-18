@@ -5,6 +5,9 @@
 # The image: about 0.9 GB (ffmpeg and its libraries for the most part), 2.5 GB with the voice.
 # Everything that lasts is in /data, a folder of the host: the settings (/data/config/subtitles/config.json), the kept
 # conversations, the voice models. Nothing of the user is in the image: no key, no name, no model.
+#
+# The base image is named by its version, not by its digest: built on your machine at each update, it takes the security
+# fixes of Debian and of Python as they come. A digest would freeze them until someone changes it here.
 FROM python:3.13-slim-trixie
 
 RUN apt-get update \
@@ -14,11 +17,15 @@ RUN apt-get update \
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_ROOT_USER_ACTION=ignore
 
 # The translated voice, optional: Pocket TTS on the processor, with torch without CUDA (gigabytes less). Before the
-# code, so that a new version of the code does not download it again.
+# code, so that a new version of the code does not download it again. The versions are the ones of the installer
+# (subtitles/models.toml, [environment] and the brick pocket-tts): changed there and here together
+# (tests/test_hardening.py holds them to it). What these bring with them comes at the versions the installer was tried
+# with (models-constraints.txt): without it, Pocket TTS did not start the day one of its libraries changed.
 ARG VOICE=0
+COPY subtitles/models-constraints.txt /tmp/models-constraints.txt
 RUN if [ "$VOICE" = "1" ]; then \
-      pip install torch --index-url https://download.pytorch.org/whl/cpu \
-      && pip install pocket-tts soundfile num2words; \
+      pip install -c /tmp/models-constraints.txt torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu \
+      && pip install -c /tmp/models-constraints.txt pocket-tts==4.0.1 soundfile==0.14.0 num2words==0.5.14; \
     fi
 
 WORKDIR /src

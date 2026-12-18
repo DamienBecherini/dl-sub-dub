@@ -6,8 +6,9 @@
    added at any time. */
 import { useEffect, useLayoutEffect, useRef, useState } from "/static/vendor/preact-htm.js";
 import { DownloadBar, phaseText, StepLog, units } from "./dllog.js";
+import { cloningKey, cloningLocked, useCloning } from "./cloning.js";
 import { ProjectQuality } from "./download.js";
-import { DubbingSettings, GpuSettings } from "./dubbing.js";
+import { DubbingSettings, GpuSettings, VoiceQuick } from "./dubbing.js";
 import { InfoPanel } from "./info.js";
 import { Notices, OrderSwitch } from "./common.js";
 import { act, api, busy, duration, html, isAddress, isAudio, keepInside, kindOf, listOf, originOf, STAGES, T, tabKeys, Tip, update, useMenu, useStore } from "./lib.js";
@@ -20,6 +21,25 @@ const CONTROLS = "button, input, select, a, label, textarea, .tip";       // a c
 /* Said by the service (project/rules.py): whether a step concerns a video, the step its line acts on now
    (`item.current`), the step whose log is shown first (`item.log_step`). */
 const applies = (item, step) => item.stages[step].applies;
+
+/* The voice the dubbing of a video still to make will have: "cloned" (the project, or the video for itself, says the
+   people heard agree) or "neutral"; "" when no dubbing is to come for it. Said on its line, so that nobody learns it
+   from the result. */
+const voiceOf = (p, item) => {
+  const st = item.stages.dubbing;
+  if (!p.dubbing.available || !st.applies || !(item.selected && st.selected) || st.state === "done") return "";
+  return (item.overrides.clone ?? p.dubbing.clone) ? "cloned" : "neutral";
+};
+const VOICE_LABEL = { cloned: "v2.line.voice_cloned", neutral: "v2.line.voice_neutral" };
+const VoiceMark = ({ p, item }) => {
+  const voice = voiceOf(p, item);
+  const status = useCloning(cloningKey({ engine: p.dubbing.engine_id }), voice === "cloned");     // asked for, but its engine may not clone here yet
+  if (!voice) return null;
+  if (voice === "cloned" && cloningLocked(status)) {
+    return html`<span class="kind voice-neutral" title=${T("v2.line.voice_locked_title", { engine: status.name })}>${T(VOICE_LABEL.neutral)}</span>`;
+  }
+  return html`<span class=${`kind voice-${voice}`} title=${T("v2.line.voice_title")}>${T(VOICE_LABEL[voice])}</span>`;
+};
 
 /* Where the running step of a video stands, short enough for its cell: its percent (download, sentences, subtitles
    translated) and the time left; null when nothing is known yet (the cell then says "running"). */
@@ -248,7 +268,7 @@ function ItemTabs({ p, item, first }) {
 /* The settings this video chose for itself (not the project's), with the tab where each one is changed. */
 const OWN_TAB = { language: "subtitles", languages: "subtitles", transcription: "subtitles", translator: "subtitles",
                   max_height: "download", audio: "download", site_subtitles: "download", dub_language: "dubbing",
-                  mkv: "dubbing", replace: "dubbing" };
+                  mkv: "dubbing", replace: "dubbing", clone: "dubbing" };
 function ownSettings(item) {
   return Object.entries(item.overrides || {})
     .filter(([k, v]) => OWN_TAB[k] && v !== null && v !== "" && !(Array.isArray(v) && !v.length))
@@ -396,6 +416,7 @@ function Line({ p, item, steps, compact }) {
             <span class=${`kind ${kindOf(item)}`}>${T("v2.kind." + kindOf(item))}</span>
             ${item.facts.missing && html`<span class="kind missing" title=${T("v2.line.missing_title", { path: item.video })}>${T("v2.line.missing")}</span>`}
             ${item.next_run && html`<span class="kind next-run" title=${T("v2.line.next_run_title")}>${T("v2.line.next_run")}</span>`}
+            <${VoiceMark} p=${p} item=${item} />
             ${item.facts.duration ? html`<span class="cmeta-duration">${duration(item.facts.duration)}</span>` : ""}
           </span>
         </span>
@@ -426,6 +447,7 @@ function Line({ p, item, steps, compact }) {
             <span class=${`kind ${kindOf(item)}`}>${T("v2.kind." + kindOf(item))}</span>
             ${item.facts.missing && html`<span class="kind missing" title=${T("v2.line.missing_title", { path: item.video })}>${T("v2.line.missing")}</span>`}
             ${item.next_run && html`<span class="kind next-run" title=${T("v2.line.next_run_title")}>${T("v2.line.next_run")}</span>`}
+            <${VoiceMark} p=${p} item=${item} />
             <span class="item-duration">${duration(item.facts.duration)}</span>
           </span>
           <span class="step-cells" style=${`grid-template-columns: repeat(${steps.length}, var(--cell))`}>
@@ -537,13 +559,18 @@ function ProjectSettings({ s, p, hasAddresses }) {
           <span class="field-label">${T("v2.review.label")}</span>
           <${ReviewQuick} p=${p} cfg=${s.config} />
         </div>
+        ${p.dubbing.available && html`
+          <div class="ps-field ps-voice">
+            <span class="field-label">${T("v2.dub.voice")} <${Tip} text=${T("v2.dub.clone_help")} /></span>
+            <${VoiceQuick} p=${p} />
+          </div>`}
       </div>
       ${open && html`
         <div class="ps-more">
           <div class="settings-section"><h2>${T("v2.step.dubbing")}</h2><${DubbingSettings} p=${p} /></div>
           <div class="settings-section"><h2>${T("v2.step.subtitles")}</h2><${SubtitleSettings} p=${p} cfg=${s.config} /></div>
           ${hasAddresses && html`<div class="settings-section"><h2>${T("v2.step.download")}</h2><${ProjectQuality} p=${p} /></div>`}
-          <div class="settings-section"><h2>${T("v2.gpu.label")}</h2><div class="screen-settings grid-settings"><${GpuSettings} p=${p} /></div></div>
+          ${p.dubbing.on_card && html`<div class="settings-section"><h2>${T("v2.gpu.label")}</h2><div class="screen-settings grid-settings"><${GpuSettings} p=${p} /></div></div>`}
           <button type="button" class="secondary small fold-settings" onClick=${fold}>${T("v2.work.settings_fold")}</button>
         </div>`}
     </section>`;

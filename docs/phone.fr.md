@@ -94,7 +94,7 @@ tiers.
 
 ## 1. Le service
 
-Sur la machine qui reste allumée (Python 3.11 ou plus récent ; ici Debian 13, Python 3.13) :
+Sur la machine qui reste allumée (Python 3.12 ou plus récent ; ici Debian 13, Python 3.13) :
 
 ```
 sudo apt install git python3 python3-venv ffmpeg
@@ -304,20 +304,35 @@ tour (`idle_end_min` de la table `conversation`).
 
 La traduction dite à voix haute par le téléphone, avec la voix de la personne qui a parlé, clonée à partir de ses
 propres tours. Sans carte graphique : [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) sur le processeur, pour
-l'anglais, le français, l'allemand, l'espagnol, l'italien, le portugais et le néerlandais. Dans l'environnement du
-service :
+l'anglais, le français, l'allemand, l'espagnol, l'italien, le portugais et le néerlandais.
+
+**Avec l'installeur.** Cette façon de tourner n'a pas de page Réglages : c'est donc la commande :
 
 ```
-.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu    # torch sans CUDA : des Go en moins
-.venv/bin/pip install pocket-tts soundfile num2words
-.venv/bin/hf auth login                                                          # un jeton en lecture de votre compte
+.venv/bin/python -m subtitles.setup --install pocket-tts          # dit ce qu'il téléchargerait, où, sous quelle licence
+.venv/bin/python -m subtitles.setup --install pocket-tts --yes    # le fait
 ```
 
-Le modèle qui clone une voix est soumis à conditions sur Hugging Face : les accepter d'abord avec votre compte sur la
-page de [kyutai/pocket-tts](https://huggingface.co/kyutai/pocket-tts), puis donner un jeton en lecture à
-`hf auth login`. Les modèles sont téléchargés à la première conversation dans chaque langue.
+Il fait un environnement Python à part dans `~/.config/subtitles/models` (torch sans CUDA sur une machine sans carte
+NVIDIA : environ 0,3 Go en tout), avec les versions qui ont servi aux mesures, et écrit le moteur de voix dans
+`config.json` (`voices`, et `voice_engine` de `conversation`). Essayé sous Windows et sous Linux dans WSL 2, avec une
+carte NVIDIA et tel qu'une machine sans carte l'installe : la voix dit une phrase sur le processeur.
 
-Puis, dans `config.json` :
+**À la main**, dans l'environnement du service (la façon essayée sur ce serveur), avec les mêmes versions (`-c` : le
+fichier qui donne à chaque paquet qu'ils entraînent la version avec laquelle l'installeur a été essayé) :
+
+```
+.venv/bin/pip install -c subtitles/models-constraints.txt torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu    # torch sans CUDA : des Go en moins
+.venv/bin/pip install -c subtitles/models-constraints.txt pocket-tts==4.0.1 soundfile==0.14.0 num2words==0.5.14
+```
+
+**Cloner une voix demande un compte ; la voix neutre, non.** Le modèle qui clone une voix est soumis à conditions sur
+Hugging Face : les accepter avec votre compte sur la page de
+[kyutai/pocket-tts](https://huggingface.co/kyutai/pocket-tts), puis donner un jeton en lecture de ce compte à
+`hf auth login` (`.venv/bin/hf`, ou `~/.config/subtitles/models/env/bin/hf` avec l'installeur). Sans lui, seule la
+voix neutre parle. Les modèles sont téléchargés à la première conversation dans chaque langue.
+
+Puis, dans `config.json` (l'installeur a déjà écrit `voices` ; à la main, écrivez-le aussi) :
 
 ```json
   "voices": [

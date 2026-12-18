@@ -1,0 +1,74 @@
+/* The Around the table tab (table.js). The start screen takes the Conversation's (conversation.css). Then the bubbles:
+   one colour a person, on the whole bubble (the name is always written too: the colour alone never says who), what was
+   said in small, the translation larger. The size of the text is the user's, every size here follows it (em). */
+.table-people { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start;
+  @media (max-width: 760px) { grid-template-columns: minmax(0, 1fr); } }
+.table-choice .conv-person label { display: grid; gap: 4px; }
+.table-where { margin: 0; font-size: 14px; font-weight: 600; }
+.table-where.here { color: var(--ok-text); }
+.table-where.away { color: var(--text); padding-left: 10px; border-left: 4px solid var(--attention); }
+.table-known { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 14px; }
+
+/* A colour a person: the hues far from each other for the first ones; the same amount in both themes, mixed with the
+   card, so that the text of the page stays readable on every one of them */
+.c0 { --hue: 212; } .c1 { --hue: 28; } .c2 { --hue: 145; } .c3 { --hue: 325; } .c4 { --hue: 52; }
+.c5 { --hue: 268; } .c6 { --hue: 183; } .c7 { --hue: 2; } .c8 { --hue: 88; } .c9 { --hue: 240; }
+.table-bubble, .table-chip { --who: hsl(var(--hue) 70% 45%); }
+.table-bubble.unknown, .table-chip.unknown { --who: var(--muted); }
+
+.table-chip { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 13px; color: var(--text);
+  background: color-mix(in srgb, var(--who) 24%, var(--card)); border: 1px solid var(--who); }
+button.table-chip[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.table-people-chips { display: flex; flex: 1 1 200px; flex-wrap: wrap; gap: 6px; min-width: 0; }      /* on several lines rather than push the buttons away */
+
+.table-status { top: 0; gap: 8px; padding-top: 10px !important; padding-bottom: 10px !important; box-shadow: 0 1px 0 var(--border); }
+.table-status p { margin: 0; }
+.table-status button { font-size: 14px; padding: 6px 12px; }
+.table-status .live-dot.on { color: var(--ok-text); }
+.table-status .live-dot.on::before { background: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 25%, transparent); }
+.table-status .live-dot.hears { color: var(--text); }
+.table-status .live-dot.hears::before { background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent); }
+.table-status .live-dot.paused { color: var(--muted); }
+.table-status .live-dot.paused::before { background: var(--muted); box-shadow: none; }
+.table-status .live-dot { min-width: 9.5em; }                  /* « En écoute » and « Quelqu'un parle »: nothing beside moves */
+.table-pause[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+.table-text { font-size: 18px; }
+.table-empty { margin: 0; }
+.table-bubbles { list-style: none; margin: 0; padding: 0; display: grid; gap: .55em; }
+.table-bubble { display: grid; gap: .15em; justify-self: start; max-width: min(88%, 46em); min-width: 9em; padding: .4em .8em .5em; border-radius: .7em;
+  color: var(--text); background: color-mix(in srgb, var(--who) 20%, var(--card)); border-left: .3em solid var(--who); }
+.table-bubble.unknown { background: var(--drop); }
+.table-bubble.me { --who: var(--accent); justify-self: end; background: var(--card); border: 1px solid var(--accent); border-right-width: .3em; }
+.table-who { justify-self: start; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text); font-size: .72em; font-weight: 700; line-height: 1.4; }
+button.table-who { cursor: pointer; text-decoration: underline dotted; text-underline-offset: .25em; }
+button.table-who:hover { text-decoration-style: solid; }
+.table-said { font-size: .78em; line-height: 1.35; opacity: .86; }
+.table-tr { line-height: 1.35; font-weight: 600; }
+.table-tr.waiting { font-weight: 400; font-style: italic; opacity: .7; }
+.table-tr.failed { font-weight: 400; color: var(--error-text); }
+.table-voice { font-size: .68em; opacity: .8; }
+.table-voice.failed { color: var(--error-text); opacity: 1; }
+.table-again { justify-self: start; font-size: .68em; padding: 2px 10px; }
+
+.table-name-form { display: grid; gap: 8px; margin: 4px 0 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); font-size: 14px; }
+.table-name-form label { font-size: 13px; }
+.table-names, .table-name-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.table-names .table-chip { cursor: pointer; font-size: 14px; padding: 4px 12px; }
+
+/* While it listens: the button to speak always under the hand, the footer gone, the whole height for the bubbles */
+.table-bottom { position: sticky; bottom: 0; z-index: 5; display: grid; gap: 8px; padding: 10px 0 12px; background: var(--card); }
+.table-bottom p { margin: 0; }
+.table-voice-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 14px; }
+.table-voice-choice button { font-size: 14px; padding: 6px 14px; }
+.table-voice-choice button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--card)); font-weight: 700; }
+.table-talk { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 20px; border-radius: 14px; border: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--card)); color: var(--text); text-align: left; touch-action: none; user-select: none; }
+.table-talk svg { flex: none; width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.table-talk strong { display: block; font-size: 19px; }
+.table-talk span span { font-size: 13px; }
+.table-talk.on { background: var(--accent); color: var(--accent-text); }
+.table-listening footer.signature, .table-listening header { display: none; }
+.table-listening .mode-alone > .mode-body { padding-top: 0; padding-bottom: 0; min-height: calc(100vh - 34px); grid-template-rows: auto 1fr auto; }
+.table-listening main { max-width: 1400px; padding-top: 8px; padding-bottom: 8px; }
+@media (max-width: 560px) { .table-bubble { max-width: 96%; } .table-status .live-dot { min-width: 0; } }

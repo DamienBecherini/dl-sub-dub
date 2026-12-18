@@ -62,6 +62,7 @@ class Orchestrator(Scheduler):
 
     def _open(self, run: ProjectRun) -> ProjectRun:
         run.after_save, run.step_of, run.progress_of = last_project.remember, self._task_step, self.fetching.progress
+        run.hold_of = lambda: self.fetching.hold
         run.work_of = self._task_work
         with self.lock:
             self.all[run.id] = run
@@ -700,7 +701,7 @@ class Orchestrator(Scheduler):
         run = self.all.get(ident)
         if not run or run.state == RunState.CANCELLED:
             return False
-        wants_dubbing = steps.goes_to(run.options.get("stop"), "dubbing") and dubbing.available(config.load())
+        wants_dubbing = steps.goes_to(run.options.get("stop"), "dubbing") and dubbing.available(run.dubbing_config())
         until = run.options["stop"] if wants_dubbing else "translation"
         with run.lock:
             item = run.project.item_by_video(path) or run.project.item(path)
@@ -735,7 +736,7 @@ class Orchestrator(Scheduler):
         run = self.all.get(ident)
         if not run or run.state == RunState.CANCELLED or stop not in steps.STOPS:
             return False
-        dub = steps.goes_to(stop, "dubbing") and dubbing.available(config.load())
+        dub = steps.goes_to(stop, "dubbing") and dubbing.available(run.dubbing_config())
         finished_key = "muxed" if stop == "mux" else "dubbed"
         with run.lock:
             self._set_stop(run, stop)

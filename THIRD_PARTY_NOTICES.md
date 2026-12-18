@@ -29,6 +29,7 @@ check the source before relying on it).
 | [transcription-handy-like](https://github.com/DamienBecherini/transcription-handy-like) | The transcription server | MIT (its own [notices](https://github.com/DamienBecherini/transcription-handy-like/blob/main/THIRD_PARTY_NOTICES.md) list what it uses) |
 | Parakeet Ultra (`handy-computer/parakeet-ultra-gguf`) | Its speech model | CC BY 4.0 |
 | Silero VAD v6.2 (`handy-computer/silero-vad-v6.2-gguf`) | Its voice detection | MIT |
+| Cohere Transcribe 2.0 | The speech model advised around a table, when the server has it | Apache-2.0 |
 
 ### Translation
 
@@ -38,6 +39,8 @@ check the source before relying on it).
 | The Claude API, with the optional `anthropic` package (MIT) | Translating, reviewing the proper names | Anthropic's terms of service; paid |
 | Claude Code, on your Claude subscription | Translating, reviewing | Anthropic's terms for that use of a subscription (they changed in 2026: check them) |
 | Another OpenAI-compatible API | Translating | The provider's terms |
+| The local models advised in [docs/models.md](docs/models.md): Qwen4-35B-A3B, Qwen3.6-35B-A3B, TranslateGemma 4B | Translating on your machine | Qwen: Apache-2.0; TranslateGemma: the Gemma terms of use. You download them yourself. |
+| [PolyStrata](https://github.com/simplexai-labs/PolyStrata) | Running the 2-bit build of Qwen4 | MIT |
 
 ### The application window (optional)
 
@@ -86,6 +89,17 @@ Installed with `pip install ".[live]"` and `".[overlay]"`, or by yourself ([docs
 | PySide6-Essentials (Qt) | The window « Subtitles on top » | LGPL-3.0-only, GPL-2.0-only or GPL-3.0-only |
 | [VB-CABLE](https://vb-audio.com/Cable/) (Windows) | The virtual microphone given to the meeting app | Donationware: free to use, a donation is welcome (see its site) |
 | [OBS Studio](https://github.com/obsproject/obs-studio) | The virtual camera | GPL v2 or later |
+
+### Around the table (optional)
+
+Installed with `pip install ".[table]"`, from Settings › Installation or by yourself ([docs/table.md](docs/table.md)); this repository ships none of it.
+
+| Tool | Used for | Licence |
+|---|---|---|
+| [onnxruntime](https://github.com/microsoft/onnxruntime) | Running the model of the prints of the voices | MIT |
+| [WeSpeaker](https://github.com/wenet-e2e/wespeaker), `voxceleb_resnet34_LM` | The print of each voice | The toolkit: Apache-2.0; the model: CC BY 4.0 |
+| [Nemotron-3-Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) | Who speaks when | See its page (OpenMDW 1.1) |
+| PyTorch, Transformers, [librosa](https://github.com/librosa/librosa) | Running that model, in its own environment | BSD-style, Apache-2.0, ISC |
 
 ### The Conversation on a phone (optional)
 

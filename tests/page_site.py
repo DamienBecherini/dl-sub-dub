@@ -110,6 +110,7 @@ class Studio:
         self.transcribed: list[str] = []                               # the videos sent to the transcription server
         self.downloaded: list[str] = []                                # the addresses downloaded
         self.dubbed: list[tuple[str, str]] = []                        # (video, language) for each voice made
+        self.cloned: list[bool | None] = []                            # for each voice made: the voices of the video cloned (the agreement given)
         self.order: list[str] = []                                     # "transcribed <video>", "dubbed <video>": the order of the work
         self.review: list[list[dict]] = []                             # the answers of the model to the next AI reviews of the names
         self.lines: list[list[dict]] = []                              # its answers to the next full reviews (the lines of a video)
@@ -168,7 +169,7 @@ class Studio:
             raise source.SourceError("no such address in the tests")
         return {"playlist": None, "entries": [{"url": url, "title": "A talk online", "duration": SECONDS}]}
 
-    def download(self, url, command, log=print, folder=None, name=None, cancelled=lambda: False, extra=(), on_line=None, keep_partial=lambda: False):
+    def download(self, url, command, log=print, folder=None, name=None, cancelled=lambda: False, extra=(), on_line=None, keep_partial=lambda: False, stop_if_degraded=False):
         self.downloaded.append(url)
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
@@ -177,8 +178,10 @@ class Studio:
         self.said[source.slug(file.stem)] = TALK
         return file
 
-    def dub(self, cfg, video, work, source_srt, target_srt, target, log=print, cancelled=lambda: False, redo=False, progress=None, phase=None):
+    def dub(self, cfg, video, work, source_srt, target_srt, target, log=print, cancelled=lambda: False, redo=False, progress=None, phase=None,
+            clone=None):
         self.dubbed.append((Path(video).name, target))
+        self.cloned.append(clone)
         self.order.append(f"dubbed {source.slug(Path(video).stem)}")
         output = steps.dubbing_file(work, target)
         output.parent.mkdir(parents=True, exist_ok=True)

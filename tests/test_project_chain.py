@@ -39,7 +39,7 @@ def project(g, tmp_path, sources):
 def downloaded(g, run, item, tmp_path, error=""):
     video = tmp_path / "a.mp4"
     video.write_bytes(b"x")
-    job = SimpleNamespace(item_id=item.id, video=None if error else video, cancelled=False, stopped=False, error=error, log=[])
+    job = SimpleNamespace(item_id=item.id, video=None if error else video, cancelled=False, stopped=False, error=error, log=[], degraded=None)
     g.projects.fetching.download_ended(run, job)
 
 

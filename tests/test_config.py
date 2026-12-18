@@ -24,7 +24,7 @@ def test_missing_file_without_showing_content(tmp_path):
 
 
 def test_missing_sops_suggests_the_other_forms(monkeypatch):
-    monkeypatch.setattr(config.shutil, "which", lambda _: None)
+    monkeypatch.setattr(config.programs, "which", lambda _: None)
     with pytest.raises(config.ConfigError, match="env:<NOM> ou file:<chemin>"):
         config.resolve_key("sops:f.env#NAME")
 

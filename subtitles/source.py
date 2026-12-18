@@ -5,7 +5,6 @@ Paths always with forward slashes (pathlib): the same code runs on Windows and i
 import json
 import os
 import re
-import shutil
 import subprocess
 import threading
 import time
@@ -15,7 +14,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import cancellation, i18n
+from . import cancellation, i18n, programs
 
 
 class SourceError(Exception):
@@ -26,6 +25,16 @@ class DownloadCancelled(SourceError):
     """The download was stopped on request: yt-dlp killed, its partial files deleted, or kept for a pause (`partial`:
     the video they belong to)."""
     partial: Path | None = None
+
+
+class DownloadDegraded(SourceError):
+    """yt-dlp warned that it could not answer the site's challenge (YouTube changed its player): it would have gone on,
+    slowed down to some 300 KB/s or in a poorer format. Stopped before that, its partial files deleted; a newer yt-dlp
+    usually fixes it. `lines`: its warnings, as it wrote them."""
+
+    def __init__(self, message: str, lines: list[str]):
+        super().__init__(message)
+        self.lines = lines
 
 
 AUDIO_EXTENSIONS = {".m4a", ".opus", ".mp3", ".ogg", ".flac", ".wav"}
@@ -46,8 +55,12 @@ def is_url(s: str) -> bool:
     return re.match(r"https?://", s) is not None
 
 
+# What is given to yt-dlp as an address comes after "--": whatever it holds, it is never read as an option (one of
+# them names a file of options, which can name a program to run).
+
+
 def tool(name: str) -> str:
-    path = shutil.which(name)
+    path = programs.which(name)
     if not path:
         raise SourceError(i18n.t("err.not_in_path", name=name))
     return path
@@ -145,6 +158,12 @@ WINDOWS_PATH = 259                             # characters of a whole path, for
 AFTER_TITLE = 32                               # room kept after the title in such a path (extensions, ".multi.mkv.part")
 SHORTEST_TITLE = 30                            # under this, the folder is refused rather than the title cut to nothing
 _TOO_LONG = re.compile(r"File name too long|Errno 36|WinError 206", re.I)
+# YouTube changed its player and this yt-dlp cannot solve its challenge yet: "n challenge solving failed" (yt-dlp-ejs),
+# "Signature extraction failed" / "nsig extraction failed" (older builds). The download goes on all the same, slowed
+# down or without the best formats ("Some formats may be missing"). The summary line only: "[jsc] Error solving … using
+# deno" may be followed by another runtime that succeeds, and it comes before the stack trace worth showing.
+_DEGRADED = re.compile(r"n challenge solving failed|signature extraction failed|nsig extraction failed", re.I)
+WARNING_LINES = 60                             # lines of the warnings kept to show (a solver error brings a stack trace)
 
 
 def name_template(folder: Path | None = None, prefix: str = "") -> str:
@@ -162,11 +181,14 @@ def name_template(folder: Path | None = None, prefix: str = "") -> str:
 
 def ytdlp_format(max_height: int = 0, max_audio_kbps: int = 0) -> str:
     """yt-dlp -f: best image up to `max_height` with sound up to `max_audio_kbps`, falling back step by step down to
-    the best file there is (a site without these sizes still gives its video)."""
+    the best file there is (a site without these sizes still gives its video).
+    The original sound first: YouTube adds automatic dubbings (often in English) and may mark one of them as the
+    default track, which yt-dlp would take; only its original track says "original" (other sites: the next choices)."""
     image = f"bv*[height<={max_height}]" if max_height else "bv*"
     sound = f"ba[abr<={max_audio_kbps}]" if max_audio_kbps else "ba"
     whole = f"b[height<={max_height}]" if max_height else "b"
-    choices = [f"{image}+{sound}", f"{image}+ba", whole, "bv*+ba", "b"]
+    original = "[format_note*=original]"
+    choices = [f"{image}+{sound}{original}", f"{image}+ba{original}", f"{image}+{sound}", f"{image}+ba", whole, "bv*+ba", "b"]
     return "/".join(dict.fromkeys(choices))
 
 
@@ -198,7 +220,7 @@ def youtube_info(url: str, command: list[str], folder: Path | None = None, name:
     """Id, title, duration (seconds) and target file, without downloading. Any site yt-dlp knows, not only YouTube.
     The address of a whole playlist is refused: one line per video would come back, and the download would take them all."""
     r = subprocess.run([*_command(command), "--no-playlist", "--no-download", *_output_options(command, folder, name),
-                        "--print", "%(.{id,title,duration,filename})j", url],
+                        "--print", "%(.{id,title,duration,filename})j", "--", url],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise SourceError(f"yt-dlp : {(r.stderr or r.stdout).strip()[-500:]}")
@@ -211,7 +233,8 @@ def youtube_info(url: str, command: list[str], folder: Path | None = None, name:
 
 
 def download_youtube(url: str, command: list[str], log=print, folder: Path | None = None, name: str | None = None,
-                     cancelled=lambda: False, extra: list[str] = (), on_line=None, keep_partial=lambda: False) -> Path:
+                     cancelled=lambda: False, extra: list[str] = (), on_line=None, keep_partial=lambda: False,
+                     stop_if_degraded: bool = False) -> Path:
     """Downloads the video with yt-dlp (in WSL by default): format and MP4 merge come from the yt-dlp config
     (~/.config/yt-dlp/config); the output folder replaces its own if `folder` is given. A video already there is
     not downloaded again. The audio is then extracted from the MP4 by ffmpeg, as for a file.
@@ -219,7 +242,9 @@ def download_youtube(url: str, command: list[str], log=print, folder: Path | Non
     and DownloadCancelled is raised. `extra`: yt-dlp options of the tracks chosen (see tracks.download_options).
     `on_line(line)`: each line yt-dlp writes (one per progress update), instead of the console.
     `keep_partial()`, asked when it is stopped: true for a pause, the partial files are kept and yt-dlp resumes from
-    them when the same download is started again (DownloadCancelled.partial says which video they belong to)."""
+    them when the same download is started again (DownloadCancelled.partial says which video they belong to).
+    `stop_if_degraded` (with `on_line`): yt-dlp says it cannot solve the site's challenge → it is killed at once (this
+    comes before the first byte), its partial files deleted, and DownloadDegraded raised with its warnings."""
     name = name or name_template(folder)
     info = youtube_info(url, command, folder, name)
     video = info["video"]
@@ -229,15 +254,30 @@ def download_youtube(url: str, command: list[str], log=print, folder: Path | Non
     if cancelled():
         raise DownloadCancelled(i18n.t("err.cancelled"))
     log(i18n.t("log.downloading", title=info.get("title"), s=info.get("duration") or "?", path=video))
-    args = [*_command(command), "--no-playlist", *(["--newline"] if on_line else []), *_output_options(command, folder, name), *extra, url]
-    too_long = []
+    args = [*_command(command), "--no-playlist", *(["--newline"] if on_line else []), *_output_options(command, folder, name), *extra, "--", url]
+    too_long, warnings, degraded = [], [], cancellation.Cancellation()
+    in_warning = False
 
     def watched(line):                                     # the reason of a failure the user can act on, said plainly
+        nonlocal in_warning
         if _TOO_LONG.search(line):
             too_long.append(line)
+        if line.startswith("WARNING:"):                    # a warning and what goes on with it (a stack trace),
+            in_warning = True                              # up to the next line of yt-dlp itself ("[download] …")
+        elif line.startswith(("[", "ERROR:")):
+            in_warning = False
+        if in_warning and line.strip():
+            warnings.append(line.rstrip())
+            del warnings[:-WARNING_LINES]
+        if stop_if_degraded and _DEGRADED.search(line):
+            degraded.cancel()
         on_line(line)
 
-    code = _run_cancellable(args, cancelled, watched) if on_line else _run_cancellable(args, cancelled)
+    code = _run_cancellable(args, cancelled, watched, also=degraded) if on_line else _run_cancellable(args, cancelled)
+    if code is None and degraded() and not cancelled():
+        removed = remove_partial_files(video)
+        log(i18n.t("log.download_degraded", n=len(removed)))
+        raise DownloadDegraded(i18n.t("err.ytdlp_degraded"), list(warnings))
     if code is None:
         stopped = DownloadCancelled(i18n.t("err.cancelled"))
         if keep_partial():
@@ -261,10 +301,11 @@ STREAM_EXTENSIONS = ("mp4", "m4a", "webm", "mkv", "mov", "flv", "3gp", "ts", "op
 THUMBNAILS = {".webp", ".jpg", ".jpeg", ".png"}
 
 
-def _run_cancellable(args: list[str], cancelled, on_line=None) -> int | None:
+def _run_cancellable(args: list[str], cancelled, on_line=None, also: cancellation.Cancellation | None = None) -> int | None:
     """Runs a command (its output goes to the console, as with subprocess.run, or line by line to `on_line`) and
     returns its exit code, or None when `cancelled()` turned true first: the command was killed with its child
-    processes (ffmpeg merging the streams). yt-dlp in WSL is killed through wsl.exe, which ends the Linux process too."""
+    processes (ffmpeg merging the streams). yt-dlp in WSL is killed through wsl.exe, which ends the Linux process too.
+    `also`: a second cancellation that kills it the same way (asked by what reads its lines)."""
     if on_line is None:
         p = subprocess.Popen(args)
         reader = None
@@ -280,10 +321,12 @@ def _run_cancellable(args: list[str], cancelled, on_line=None) -> int | None:
         _kill_tree(p)
 
     forget = cancellation.listen(cancelled, kill, CHECK_S)
+    forget_also = also.listen(kill) if also is not None else (lambda: None)
     try:
         code = p.wait()
     finally:
         forget()
+        forget_also()
     if reader:
         reader.join(timeout=5)
     return None if killed and code != 0 else code      # ended by itself just before: its own result
@@ -343,7 +386,7 @@ PLAYLIST_TIMEOUT_S = 300
 
 
 def _flat(url: str, command: list[str], *options: str) -> dict:
-    r = subprocess.run([*_command(command), "--flat-playlist", *options, "-J", url], capture_output=True, text=True,
+    r = subprocess.run([*_command(command), "--flat-playlist", *options, "-J", "--", url], capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=PLAYLIST_TIMEOUT_S)
     if r.returncode != 0:
         raise SourceError(f"yt-dlp : {(r.stderr or r.stdout).strip()[-500:]}")

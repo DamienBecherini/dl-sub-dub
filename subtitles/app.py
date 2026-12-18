@@ -15,7 +15,6 @@ import argparse
 import ctypes
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -23,7 +22,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from . import config, i18n
+from . import config, i18n, programs
 from .web import single as one_service
 
 TITLE = "dl-sub-dub"
@@ -200,7 +199,7 @@ def shortcut_places(desktop: bool) -> list[Path]:
     data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
     places = [data / "applications" / f"{TITLE}.desktop"]
     if desktop:
-        found = shutil.which("xdg-user-dir") and subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True).stdout.strip()
+        found = programs.which("xdg-user-dir") and subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True).stdout.strip()
         places.append(Path(found or Path.home() / "Desktop") / f"{TITLE}.desktop")
     return places
 

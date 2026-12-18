@@ -9,7 +9,7 @@ service busy).
 import re
 import time
 
-_POLLING = re.compile(r"^/api/(health|status|tasks|projects|agents|dubbing/gpu-check|live)(/|$)")
+_POLLING = re.compile(r"^/api/(health|status|tasks|projects|agents|dubbing/gpu-check|live|table)(/|$)")
 
 
 def is_activity(method: str, path: str) -> bool:

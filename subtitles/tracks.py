@@ -72,7 +72,9 @@ def summarize(d: dict) -> dict:
     auto = [k for k in auto if is_language(k)]
     written = sorted(k for k in (d.get("subtitles") or {}).keys() - {"live_chat"} if is_language(k))
     return {"title": d.get("title") or "", "duration": d.get("duration"), "uploader": d.get("uploader") or d.get("channel") or "",
-            "upload_date": d.get("upload_date") or "", "thumbnail": d.get("thumbnail") or "", "language": d.get("language") or "",
+            "upload_date": d.get("upload_date") or "", "thumbnail": d.get("thumbnail") or "",
+            # the spoken language: the one of the original track (yt-dlp gives the default track's, maybe a dubbing)
+            "language": next((a["language"] for a in audio if a["kind"] == "original"), None) or d.get("language") or "",
             "heights": sorted({f["height"] for f in d.get("formats") or [] if (f.get("height") or 0) >= MIN_HEIGHT}, reverse=True),
             "audio": audio, "subtitles": written, "auto_subtitles": auto}
 
@@ -109,7 +111,7 @@ def subtitle_options(command: list[str], folder: Path, name: str, subtitles: lis
 def download_options(command: list[str], folder: Path, name: str, max_height: int, audio: list[str] | None,
                      subtitles: list[dict] | None) -> list[str]:
     """What the download adds to the yt-dlp command for the tracks chosen: several audio tracks (otherwise the
-    site's default one, the original), and the subtitles of the site."""
+    original one, see source.ytdlp_format: the site's default may be a dubbing), and the subtitles of the site."""
     options = []
     if audio:
         options += ["-f", format_choice(max_height, audio)] + (["--audio-multistreams"] if len(audio) > 1 else [])

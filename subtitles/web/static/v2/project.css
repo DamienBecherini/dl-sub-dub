@@ -25,6 +25,29 @@
   input[type="text"] { flex: 1 1 260px; min-width: 0; padding-top: 4px; padding-bottom: 4px; }
   label.check { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 }
+/* The voice of a dubbing, a row of its own among the quick settings. The agreement to clone the voices: a box one
+   cannot miss, its sentence whole on a narrow screen. Under it, what the cloning waits for on this machine
+   (cloning.js), shown the same wherever it is asked for. */
+.ps-voice { flex: 1 1 100%;
+  > .consent { justify-self: start; }
+}
+label.check.consent { display: flex; align-items: flex-start; white-space: normal; min-height: 44px; padding: 10px 14px; gap: 10px; border: 1px solid var(--field-border); border-radius: 8px;
+  > input { margin-top: 2px; }
+}
+.clone-unlock { display: grid; gap: 8px; justify-items: start; padding: 12px 14px; border: 1px solid var(--attention-border); border-left: 4px solid var(--attention); border-radius: 8px;
+  background: var(--drop); white-space: normal; text-align: left;
+  p { margin: 0; }
+  .clone-steps { margin: 0; padding-left: 20px; display: grid; gap: 10px;
+    > li.done > strong { font-weight: 400; color: var(--muted); }
+  }
+  .clone-token { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 6px 0;
+    label { display: grid; gap: 4px; min-width: 0; }
+    input { min-width: 0; width: min(100%, 320px); }
+  }
+  code { overflow-wrap: anywhere; }
+}
+.clone-ready { margin: 0 0 10px; color: var(--ok-text); }
+.setup-list + .clone-unlock, .clone-unlock + .clone-unlock { margin-bottom: 10px; }
 .location-result { grid-column: 1 / -1; margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere;
   code { font-size: 12px; }
   @media (max-width: 560px) { grid-column: auto; }
@@ -116,6 +139,8 @@
   .wide { grid-column: 1 / -1; }
 }
 .screen-settings { display: flex; flex-wrap: wrap; gap: 10px 20px; }
+/* A field's name and its "?" on one line: alone in a label (a grid), each would take a row of its own. */
+.label-line { display: inline-flex; align-items: center; gap: 4px; }
 .choices { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center;
   &.column { flex-direction: column; align-items: flex-start; }
   .check { font-size: 14px; color: var(--text);

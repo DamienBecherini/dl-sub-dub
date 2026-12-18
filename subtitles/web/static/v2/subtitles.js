@@ -148,7 +148,7 @@ export function SubtitleSettings({ p, cfg }) {
           ${transcriptions.map((m) => html`<option value=${m.id}>${engineName(m)}</option>`)}
         </select>
       </label>
-      <label>${T("v2.sub.spoken")} <${Tip} text=${T("v2.tip.spoken")} />
+      <label><span class="label-line">${T("v2.sub.spoken")} <${Tip} text=${T("v2.tip.spoken")} /></span>
         <${SpokenLanguage} value=${p.options.language} auto=${T("ui.auto_detect")} onChange=${(v) => set({ language: v || null })} />
       </label>
       <div class="wide checks">

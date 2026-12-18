@@ -46,6 +46,7 @@ class Request:
     on_progress: object = None         # callback (done, total, languages left after this one) at each chunk translated
     audio_output: str = "m4a"          # a sound dubbed: its dubbed versions next to it ("m4a") or one .multi.mka ("mka")
     audio_text: bool = True            # a sound: the plain text of each language too (<name>.<language>.txt)
+    clone: bool = False                # the dubbing clones the voices of the video (the user has the agreement of the people heard)
 
 
 @dataclass
@@ -515,7 +516,7 @@ def dub_and_mux(r: Request, p: Prepared, res: Result, until: str, log=print, ste
         progress = (lambda d, total, n=n, voice=voice: on(n * total + d, len(to_dub) * total, 0, voice)) if on else None
         try:
             audio = dubbing.dub(r.cfg, res.video, p.work, res.files[0].path, translated[code].path, code, log, cancelled,
-                                r.redo or code in stale, progress=progress, phase=step)
+                                r.redo or code in stale, progress=progress, phase=step, clone=getattr(r, "clone", False))
         except dubbing.DubbingError:
             if cancelled():
                 raise Cancelled() from None
@@ -533,7 +534,8 @@ def dub_and_mux(r: Request, p: Prepared, res: Result, until: str, log=print, ste
     if integrated:                                 # the video is the MKV: only the subtitles it does not hold yet
         present = {(s.get("tags") or {}).get("language") for s in muxing.probe(res.video)["streams"] if s.get("codec_type") == "subtitle"}
         subs = [(c, f) for c, f in subs if muxing.code3(c) not in present]
-    mkv = muxing.mux(res.video, audios, audios[0][0], res.language, subs, log, r.redo or mkv.exists())
+    mkv = muxing.mux(res.video, audios, audios[0][0], res.language, subs, log, r.redo or mkv.exists(),
+                     engine=dubbing.engine_label(r.cfg.get("dubbing") or {}))
     _write_mux_mark(p.work, [*(made or [] if integrated else []), *(c for c, _ in audios)])
     return {"dubbing": str(audios[0][1]), "dubbings": {c: str(a) for c, a in audios},
             **(_integrate(p, res.video, mkv, len(audios) + len(subs), log) if replace else {"mkv": str(mkv)})}

@@ -9,7 +9,7 @@
 /* global loadTranslations, translatePage, I18N */
 import { render, useEffect, useRef, useState } from "/static/vendor/preact-htm.js";
 import { HeaderButtons } from "./header.js";
-import { api, Confirm, html, languageName, T } from "./lib.js";
+import { api, Confirm, html, languageName, T, useStore } from "./lib.js";
 import { Subtitles } from "./live-subtitles-view.js";
 import { ModeFrame } from "./modes.js";
 
@@ -285,6 +285,7 @@ function Done({ listening, again }) {
 }
 
 function App() {
+  useStore();                                         // drawn again when the language changes (header.js)
   const [info, setInfo] = useState(null);
   const [listening, setListening] = useState(null);
   const [ended, setEnded] = useState(null);

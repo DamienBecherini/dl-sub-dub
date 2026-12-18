@@ -139,3 +139,26 @@ button.danger-primary { background: var(--error); border-color: var(--error); co
   .agent-failed { color: var(--error-text); }
   .agent-nowrap { white-space: nowrap; }
 }
+
+/* Settings > Installation (setup.js) */
+.setup-machine { margin: 0 0 14px; padding-left: 18px; line-height: 1.6; }
+.setup-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.setup-tab { border: 1px solid var(--border); border-left: 3px solid var(--attention); border-radius: 8px; padding: 10px 12px; }
+.setup-tab.ok { border-left-color: var(--ok-text); }
+.setup-tab ul { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; line-height: 1.45; display: grid; gap: 4px; }
+.setup-tab li { display: flex; gap: 8px; }
+.setup-sign { flex: none; width: 1em; text-align: center; }
+.setup-tab li.ok > .setup-sign, .setup-mark.ok { color: var(--ok-text); }
+.setup-tab li.missing > .setup-sign { color: var(--error-text); font-weight: 700; }
+.setup-advice th { text-align: left; }
+.setup-tab li.optional { color: var(--muted); }
+.setup-mark { font-size: 13px; color: var(--muted); }
+.setup-tab.ok > .setup-mark { color: var(--ok-text); }
+.setup-advice th[scope=rowgroup] { text-align: left; vertical-align: top; font-weight: 600; }
+.setup-advice tr.first > * { border-top: 1px solid var(--border); }
+.setup-level { display: inline-block; margin-top: 3px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.setup-level.measured { color: var(--ok-text); }
+.setup-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.setup-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px;
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+.setup-line { font-family: ui-monospace, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }

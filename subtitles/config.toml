@@ -48,8 +48,15 @@ type = "openai"                           # OpenAI-compatible API (llama.cpp, Ol
 url = "http://127.0.0.1:8080"
 model = "model-name"
 key = ""
-# Optional, with the supervision (New Tab page): it starts the local AI if it is stopped.
+# The server started on demand, two ways (which graphics card, which memory: the options of that server, not here):
+# - by this tool: `command`, `cwd`; `extra`: fields added to each request;
+# command = ["/path/of/llama-server", "-m", "model.gguf", "--port", "8080"]
+# cwd = "/path/of/the/server"
+# extra = { reasoning_effort = "none" }
+# - by a supervision (a service of yours that starts the model servers), which runs one model at a time; `engine`: which one, if it has several. With a
+#   `command` too, that command is the way out when the supervision does not answer.
 # supervision = "http://127.0.0.1:8300"
+# engine = "qwen4"
 # stop_after = true                       # stops it at the end of the task if this tool started it
 # chunks_at_once = 4                      # chunks of a video sent together: llama.cpp with --parallel 4 (np = 4), and
 #                                         # --kv-unified so that one conversation keeps the whole context; measured:
@@ -84,8 +91,9 @@ command = ["yt-dlp"]
 download_dir = ""
 # Best quality up to this height in pixels (720, 1080, 1440, 2160; 0 = no limit): no 4K files of several GB for subtitles.
 max_height = 1080
-# Sound at most this bitrate in kb/s when the site offers several (0 = the best).
-max_audio_kbps = 128
+# Sound at most this bitrate in kb/s when the site offers several (0 = the best). 160 rather than 128: the best sound
+# of YouTube (Opus, format 251) is some 130 kb/s, and the original track is taken before a dubbed one under the limit.
+max_audio_kbps = 160
 # Container of the video once image and sound are merged.
 merge_format = "mp4"
 # Attempts when a server answers with an error (YouTube sometimes returns a passing 403).
@@ -191,6 +199,27 @@ opacity = 0.75                             # the background, from 0 (transparent
 linger_s = 10                              # a sentence goes away this long after its translation (sooner when the next ones push it out)
 mine = false                               # your sentences too, translated
 controls = true                            # its own controls while the mouse is over it: background, colors, size, yours too
+
+[table]                                    # the Around the table tab: people around you who speak another language, listened to without a break
+transcription = ""                         # an id of transcriptions; "" = the active one. Away from home: the one on this machine
+translator = ""                            # an id of translators; "" = the active one. With a `command` in its entry, started with the listening and stopped with it
+voice_engine = ""                          # the voice that says what you say: an id of voices; "" = the first one on the processor (the model of the translation takes the card)
+my_voice = "neutral"                       # the one chosen at the start (the page changes it, even while it listens): "neutral";
+                                           # "cloned": yours, from what you say; "recorded": yours, from my_voice_file
+my_voice_file = ""                         # a WAV of your voice, 15 s or so, best in the language it will speak (less of your accent)
+my_voice_name = ""                         # whose voice it is, shown on the page (several people may use this computer)
+my_voice_text = ""                         # what it says, word for word: OmniVoice needs it, Pocket TTS does not
+keep = false                               # the text kept written (.txt, both languages, in the Table folder), ticked at the start; the sound never
+voices_dir = ""                            # where the prints of the voices named are kept, when asked (7 days at most): "" = the folder of the application.
+                                           # A folder your backups leave out, otherwise they keep them longer
+
+[table.speakers]                           # who speaks: without it, the sentences are cut at the silences and have no colour
+command = []                               # interpreter of an environment with torch and transformers; on Windows with WSL: ["wsl", "--", "table/.venv/bin/python"]
+wsl = false
+model = ""                                 # folder of nvidia/Nemotron-3-Diarization, as seen by that command
+latency = "very_low_latency"               # 0.64 s; "low_latency" (1.04 s), "ultra_low_latency" (0.32 s)
+device = "auto"
+voiceprint = ""                            # the ONNX file of a WeSpeaker model (voxceleb_resnet34_LM.onnx), as seen by the service: the same person recognised
 
 [web]
 port = 4420

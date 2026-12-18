@@ -1,5 +1,139 @@
 # Changelog
 
+## Unreleased
+
+- **Settings › Installation no longer offers to install a small model your settings already have**, installed
+  another way (by hand, in WSL): it says « already set up » and which engine, instead of an Install button.
+- **A project chooses the voice engine that dubs it**, among those of Settings › Voice that can dub (a list in
+  its dubbing settings, `--dub-engine` on the command line); by default the one of the settings, as before.
+- **A dubbing no longer clones a voice unless you say the people heard agree.** By default one neutral voice says
+  the translation, whatever the engine: OmniVoice cloned the voices of every video before. **Clone the original
+  voices**, in the settings of a project (always in sight above its list), is your word that the people heard agree (a voice is personal
+  data); a video can do otherwise than its project in its Dubbing tab, and the line of each video says the voice its
+  dubbing will have. `--clone-voices` on the command line. A project made before gets the neutral voice until its box
+  is ticked.
+- **Dubbing without a graphics card, with Pocket TTS.** It can be chosen for « Dubbing of the videos » (Settings ›
+  Voice), and the installer gives it that role when no other engine dubs (demucs comes with it; where demucs does
+  not install, Linux on ARM, Pocket TTS is installed all the same and only speaks). Seven languages; a sentence too
+  long for its subtitle is said up to 1.35 times faster, and the log counts those that still run over. Tried for
+  real on a Core Ultra 9 285H, processor alone: about 30 s for a video of 38 s with its neutral voice, about 1 min 20
+  with the voices cloned (inside WSL 2); OmniVoice takes 18 min there. The advice of Settings › Installation gives
+  Pocket TTS for the videos on a machine without an NVIDIA card. A dubbing on the processor no longer waits for the
+  graphics card nor frees it.
+- **Pocket TTS says what its cloning waits for.** Cloning a voice with it needs a Hugging Face account that accepted
+  the conditions of its model, and the machine signed in. Where a cloning is asked for (a project, a video, the
+  start of a Conversation, Settings › Installation), the page now says which step is missing, with its link, the
+  command for a terminal, a field for a read token and a button to check again; a sentence of a conversation that
+  could not be cloned says what to do, not the message of the engine. The token goes to the environment of the engine
+  and is kept neither in the settings nor in a log.
+- **The title of a dubbed track names the engine that made it** (it always said OmniVoice), and so does the page.
+- **`--measure videos` on a machine without a graphics card** said « OmniVoice · failed: no graphics card », though a
+  dubbing works there: it now says that it dubs on the processor, slowly, and that Pocket TTS dubs without a card.
+
+- **Security: a site you visit could make the service read a path of its choosing** (0.4.0 has it). Opening the page
+  from a link of another site is allowed, and that exception covered the API too: a hidden frame could ask
+  `/api/cleanup` or `/api/files/room` about a folder, and on Windows a network path there sends the print of the
+  password of your session (NTLM) to the server it names. A navigation from another site now opens the pages only,
+  never the API.
+- **Security: the address given to `/api/youtube` was not checked** (0.4.0 has it): one starting with `--` was read by
+  yt-dlp as an option. Only the page itself or a program of this machine could send it. It is refused now, and every
+  address goes to yt-dlp after `--`.
+- **Hardening** (second locks; nothing here was known to be used):
+  - **A body read as JSON must say it is JSON**: a request whose `Content-Type` is not `application/json` is refused
+    (415), whatever its origin. A script that posts with `curl -d` adds `-H "Content-Type: application/json"`; the
+    page, the MCP server and the examples of the documentation already did.
+  - `?language=` of `GET /api/projects/<id>/items/<item>/subtitles` takes a plain language code only: it names a file.
+  - A sound sent to the Conversation is read as a sound (WebM, Ogg, MP4, WAV, MP3, FLAC) and from its file alone:
+    ffmpeg no longer guesses among every format it knows, some of which read other files.
+  - On Windows, a program (ffmpeg, yt-dlp, wsl…) is looked for in the `PATH`, never in the folder the tool is started
+    from (`subtitles/programs.py`).
+  - What a voice downloads at its first use is a fixed version: the speaker model of the dubbing, the voices of Kyutai.
+  - `docker/compose.proxy.yaml` publishes the port on its machine alone (`127.0.0.1`) by default: with a proxy on
+    another machine, set `CONVERSATION_BIND` in `.env` and close the port to the others (docker/README.md). The
+    packages of `VOICE=1` are at the versions of the installer.
+- **Python 3.12 or later** (it was 3.11). The small models cannot be installed with Python 3.11 at the versions they
+  were tried with (librosa 1.0.1, which « who speaks » needs, has no version for it), and nothing was ever run with
+  it but the tests. Debian 12, whose Python is 3.11: the container, or a newer Python.
+- **An installation brings what it was tried with**: every package it installs comes at the version of
+  `subtitles/models-constraints.txt`, not only the ones `models.toml` names. Pocket TTS installed from the page did
+  not start: it asks for `tokenizers` without a version, and its version 1.0 no longer has what Pocket TTS calls.
+  The commands given to do it by hand and the container (`VOICE=1`) use the same file. The three models were
+  installed for real and started, from the page on Windows and from the command line on Linux (WSL 2), with the
+  NVIDIA card and as a machine without one installs them (PyTorch without CUDA: Pocket TTS and « who speaks » run on
+  the processor, OmniVoice speaks live with a graphics card only); the page
+  stopped an installation under way and took it up again. The question asked before an installation speaks of
+  PyTorch only when it is still to come; an installation stopped is said stopped, by the name of its model, and no
+  longer failed (`state: "stopped"` of `GET /api/setup/install`); a model installed no longer shows a size to download.
+- **`--measure videos` measures what a project does**: the voice that dubs (it measured the voice of the
+  Conversation), and one step at a time on a card that cannot hold the translation model and the dubbing together.
+- **Settings › Installation** says what there is to download for each model advised; the page reloads after an
+  installation however short, and writes the date of the last review in its own language, on the right day. The
+  report asks each address once and every part at once: a server of the network that is off no longer holds it for
+  12 s. `python -m subtitles.setup --help` says what each option does.
+- **Linux: the graphics chips have their names** (read from `pci.ids`; they were all "Intel", "AMD" or "NVIDIA"),
+  so that a model advised for a given chip (Cohere Transcribe on an Intel Arc) is advised there too. Read on a real
+  list of chips, not tried on a Linux machine with that chip.
+- **Settings › Installation, and `python -m subtitles.setup`: which models for this machine, and what is ready.**
+  The tool reads the machine (processor, RAM, each graphics chip, free disk), says for each tab what is ready and what
+  is missing, and advises a set of models for the videos, a conversation and Around the table, with how far to trust
+  it: measured on a machine like this one, published by the authors, or computed and never run. The model servers
+  that already answer (llama.cpp, PolyStrata, Ollama, LM Studio, a transcription server) are listed with a **Use**
+  button. The small models (Pocket TTS, OmniVoice, who speaks) are installed from the page or with `--install`, in
+  a Python environment of their own, at pinned versions, after saying the size, the folder and the licence. The
+  models and what each takes are data (`subtitles/models.toml`). Guide: docs/models.md, with two diagrams
+  (`docs/diagrams.py`). Routes: `GET /api/setup`, `POST /api/setup/use`, `POST /api/setup/install` (`GET`: where it
+  stands; `…/stop`).
+- **`python -m subtitles.setup --measure <tab>`**: the engines of a tab run as the tab runs them, on a spoken sentence
+  and five written ones, the times of each and the memory of the graphics card at its highest: whether the set fits.
+- **The graphics card is watched under a local model the tool started**: the model is stopped before the card
+  reaches the temperature where it slows itself down, and the page says why. Nothing to set, the card gives its own
+  margin; NVIDIA cards that report it.
+- **Windows without WSL**: the voices, who speaks and the dubbing were tried there. The dubbing froze for ever on
+  Windows outside WSL (a thread waiting on the standard input blocked the load of a library); fixed.
+- **Pocket TTS without a Hugging Face account**: the neutral voice falls back on a ready-made voice when the model
+  that clones is refused. Cloning a voice still needs its conditions accepted.
+- **A fourth tab, Around the table** (being tried): several people around you speak another language, the microphone of
+  the computer listens without a break, each sentence is a bubble in the order they come, then its translation as it is
+  written, a colour a person. The people are found from their voices, newcomers too, and named with a click. A button or
+  the space bar held: what you say is translated and said aloud. Everything can run on the machine, without internet: a
+  local translator with a `command` is started with the listening and stopped with it. The sound is never kept; the
+  text and the prints of the voices named only if asked, these 7 days at most, with a button that removes them all.
+  Each sentence is transcribed with the ten seconds before it, which a short one needs to be understood.
+  What you say is said with a neutral voice, or yours, from what you say or from a recording made beforehand,
+  changed on the page at any time.
+  Optional dependency `table`, settings `[table]`, guide: docs/table.md. Routes: `GET` and `POST /api/table`, then
+  `/api/table/<id>/events`, `talk`, `voice`, `pause`, `name`, `say/<n>`, `stop`, and `POST /api/table/voices/forget`.
+- **Downloads: the original sound, not an automatic dubbing.** YouTube adds automatic dubbings (often in English) to
+  videos and may mark one as the default track, which yt-dlp took: a French video came down in English. The format
+  asks for the track noted "original" first, then falls back as before (other sites). What the site says of the video
+  gives the language of its original track as the spoken one (yt-dlp gives the default track's). The sound limit goes
+  from 128 to 160 kb/s by default: the best sound of YouTube (Opus, 251) is some 130 kb/s, so 128 left a poorer
+  original track or the dubbed one.
+- **Downloads on hold when yt-dlp cannot solve YouTube's challenge.** When YouTube changes its player, an older
+  yt-dlp warns "n challenge solving failed" and goes on slowed down (some 300 KB/s) or in a poorer format. The
+  download now stops at that warning, before its first byte (partial files deleted), the video goes back to do, and
+  no other download starts: the page says why, shows the message of yt-dlp, and offers **Update and resume** (`yt-dlp
+  -U`; already up to date: no fix yet, said so, with **Try again**) or **Go on all the same** (until the service
+  restarts). `POST /api/ytdlp/hold`, `ytdlp_hold` in the summary of a project.
+- **A local translator with a `command` is started on demand in every tab**, and stopped at the end if it was started
+  there: only Around the table did it, Conversation said that the server did not answer. Its `extra` fields are sent
+  everywhere too.
+- **One large model at a time on the graphics card.** `engine` in the entry of a translator: which model its
+  supervision starts, when it has several; another one already running is left alone and named, a refusal gives its
+  reason, and the two directions of a video call no longer ask twice. Its `command` is used when the supervision does
+  not answer. Beside a local translation model, on a card under 16 GB, OmniVoice leaves its place to the other voice
+  engine in the Conversation and the video calls; it no longer loads on a card already taken.
+- **Saving the Settings keeps what the page does not show** of an engine (`command` of a translator, `cwd`, `extra`,
+  `engine`…): they were lost.
+- **The text of a video for other programs: the end of a request is said once nothing is left of it.** It said `done`,
+  `failed` or `cancelled` a moment before its folder was deleted and its turn given back: a request sent at once could
+  find the place still taken.
+- **The language of the interface changes at once** in Conversation, Video calls and listening and Around the table: the
+  texts stayed in the language before until the page was reloaded.
+- **Packaging**: the licence written as an SPDX expression (`license = "MIT"`, `license-files`), which setuptools 77
+  and later expect; the table form it warned about stops building on 2027-02-18. The description of the package says
+  the three uses, as the repository does (it spoke of videos only).
+
 ## 0.4.0 (2026-11-30)
 
 Three tabs: the Conversation, face to face, also on a phone; video calls and listening (alpha); videos and files, audio files included.

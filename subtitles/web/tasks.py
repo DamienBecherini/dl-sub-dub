@@ -19,7 +19,7 @@ import uuid
 from pathlib import Path
 from typing import Protocol
 
-from .. import cleanup, config, corrections, dubbing, estimation, glossary, i18n, language, local_transcription, pipeline, review, source, steps, transcription, translation
+from .. import cleanup, config, corrections, dubbing, estimation, glossary, i18n, language, local_transcription, pipeline, review, source, steps, transcription, translation, voices
 from ..cancellation import Cancellation
 from ..states import ACTIVE_TASK_STATES, FINISHED_TASK_STATES, TaskState
 from . import timing
@@ -438,7 +438,7 @@ class TaskQueue:
                                 bool(o.get("redo")), on_work=lambda path: setattr(t, "work", path),
                                 languages=o.get("languages"), destination=o.get("destination"),
                                 on_duration=lambda s: setattr(t, "video_duration", t.video_duration or s), glossary=o.get("glossary"),
-                                audio_output=steps.audio_output(o.get("audio_output")), audio_text=o.get("audio_text") is not False,
+                                audio_output=steps.audio_output(o.get("audio_output")), audio_text=o.get("audio_text") is not False, clone=bool(o.get("clone")),
                                 on_progress=lambda *a, **k: (t.translated(*a, **k), self.events.task_progressed(t)))
 
     def _run(self, t: Task):
@@ -450,7 +450,7 @@ class TaskQueue:
         t.pass_no, t.pass_started = 3 if steps.goes_to(until, "dubbing") else 2 if t.prepared is not None else 1, time.time()
         self.events.task_progressed(t)         # no longer waiting for its turn
         try:
-            cfg = config.load()
+            cfg = voices.with_dubbing(config.load(), o.get("dub_engine") or "")     # the engine of its project
             r = self.request(t, cfg)
             step = lambda name: (setattr(t, "step", name), setattr(t, "step_started", time.time()), self.events.task_progressed(t))  # noqa: E731
             cancelled = t.cancellation

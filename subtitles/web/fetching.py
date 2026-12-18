@@ -35,6 +35,11 @@ class Fetching:
         self.reading: set[str] = set()                           # items whose site information is being read
         self.adding: set[str] = set()                            # items getting tracks added after their download
         self.poke = threading.Event()                            # something to download may have changed
+        # yt-dlp cannot solve the site's challenge (YouTube changed its player): a download stopped before it ran slowed
+        # down or in a poorer format, and no other starts until the user chooses on the page: update yt-dlp, or go on.
+        # {"lines": its warnings, "titles": the videos put back to wait}; None: downloads run.
+        self.hold: dict | None = None
+        self.allow_degraded = False                              # "go on all the same": until the service restarts
 
     def start(self):
         """The thread of the downloads and of the reading of the sites: every second, or at once when poked."""
@@ -63,7 +68,7 @@ class Fetching:
     # --- downloads ---
     def feed_downloads(self, run: ProjectRun):
         """Starts the downloads of the addresses ticked and left to do, up to the number allowed at once."""
-        if not run.wants(Stage.DOWNLOAD):
+        if not run.wants(Stage.DOWNLOAD) or self.hold is not None:
             return
         cfg = None
         for item in run.items():
@@ -94,6 +99,7 @@ class Fetching:
                                     lambda j, run=run: self.download_ended(run, j), extra)
         job.need = space.download_need(item.facts.get("duration") or (item.facts.get("site") or {}).get("duration"), s["max_height"])
         job.on_progress = run.changes.tell
+        job.stop_if_degraded = not self.allow_degraded
         self.downloads[item.id] = job
         job.start()
         run.save()
@@ -121,11 +127,25 @@ class Fetching:
                         source.remove_partial_files(job.partial)
                     self.drop_partial(run, item)                        # cancelled after a pause: nothing is left
                 item.apply(Stage.DOWNLOAD, E.PUT_BACK if job.stopped else E.CANCEL)    # stopped, then its project cancelled: stays cancelled
+            elif job.degraded is not None:                              # back to do, held until the user chooses
+                item.apply(Stage.DOWNLOAD, E.PUT_BACK)
+                hold = self.hold or {"lines": job.degraded, "titles": []}
+                hold["titles"].append(item.title or item.source)
+                self.hold = hold
             else:
                 item.apply(Stage.DOWNLOAD, E.FAIL, error=job.error)
             run.save()
         self.ended(run, job.item_id)
         self.wake()
+
+    def release(self, allow_degraded: bool = False):
+        """The user chose (the page): downloads start again, all the same (`allow_degraded`: until the service
+        restarts) or after yt-dlp was updated (those that still cannot solve the challenge stop again)."""
+        self.allow_degraded = self.allow_degraded or allow_degraded
+        self.hold = None
+        for run in list(self.runs.values()):
+            run.changes.tell()
+        self.poke.set()
 
     def stop(self, item_id: str, stopped: bool = False) -> bool:
         """Stops the download of a video, if any: `stopped` keeps its partial files (Stop), otherwise they go (cancel)."""

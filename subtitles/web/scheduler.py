@@ -107,6 +107,8 @@ class Scheduler:
                                "dub_language": item.overrides.get("dub_language") or o.get("dub_language") or "",
                                "replace": not item.is_audio and bool(item.overrides["replace"] if item.overrides.get("replace") is not None else o.get("replace")),
                                "audio_output": steps.audio_output(own(o, item, "audio_output")),
+                               "clone": bool(item.overrides["clone"] if item.overrides.get("clone") is not None else o.get("clone")),
+                               "dub_engine": o.get("dub_engine") or "",
                                "audio_text": o.get("audio_text") is not False,
                                **options, **({"until": until_of(item, options["until"])} if "until" in options else {})}, continued)
 
@@ -128,7 +130,7 @@ class Scheduler:
     def _left_to_dub(self, run: ProjectRun, t: Task) -> bool:
         """Translated, and the project asks to go further: the video waits for its turn on the graphics card (phase 3)."""
         try:
-            possible = dubbing.available(config.load())
+            possible = dubbing.available(run.dubbing_config())
         except config.ConfigError:
             possible = False
         return possible and steps.goes_to(run.options.get("stop"), "dubbing") and not steps.goes_to(t.options.get("until"), "dubbing")

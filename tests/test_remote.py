@@ -76,7 +76,8 @@ def remote_service(tmp_path, monkeypatch):
 
 def ask(port, path, method="GET", body=None, source=PROXY, host=NAME, user="damien", headers=None):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=10, source_address=(source, 0))
-    h = {"Host": host, "X-Language": "fr", **({"Remote-User": user} if user else {}), **(headers or {})}
+    h = {"Host": host, "X-Language": "fr", **({"Remote-User": user} if user else {}), **({} if body is None else {"Content-Type": "application/json"}),
+         **(headers or {})}
     c.request(method, path, body=None if body is None else json.dumps(body), headers=h)
     r = c.getresponse()
     data = r.read()

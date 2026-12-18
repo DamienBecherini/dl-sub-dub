@@ -114,7 +114,7 @@ def test_routes_read_check_and_move(fixed, tmp_path):
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
 
     def js(path, body=None):
-        req = urllib.request.Request(base + path, method="POST" if body is not None else "GET", headers={"X-Language": "fr"},
+        req = urllib.request.Request(base + path, method="POST" if body is not None else "GET", headers={"X-Language": "fr", "Content-Type": "application/json"},
                                      data=None if body is None else json.dumps(body).encode())
         with urllib.request.urlopen(req, timeout=10) as r:
             return json.loads(r.read())

@@ -16,7 +16,7 @@ ORDER = [Stage.DOWNLOAD, Stage.SUBTITLES, Stage.DUBBING]     # each step needs t
 STEP_OF_SETTING = {"max_height": Stage.DOWNLOAD, "audio": Stage.DOWNLOAD, "site_subtitles": Stage.DOWNLOAD,
                    "language": Stage.SUBTITLES, "languages": Stage.SUBTITLES, "transcription": Stage.SUBTITLES,
                    "translator": Stage.SUBTITLES, "dub_language": Stage.DUBBING, "mkv": Stage.DUBBING, "replace": Stage.DUBBING,
-                   "audio_output": Stage.DUBBING}
+                   "audio_output": Stage.DUBBING, "clone": Stage.DUBBING}
 
 LANGUAGE_KEYS = {"languages", "dub_language"}             # locked while a video is subtitled or dubbed (rules.locked)
 RECHECK_KEYS = {"dub_language", "mkv", "languages", "language", "audio_output"}   # changed: what the disk shows done is looked at again
@@ -72,7 +72,9 @@ def normalized(changes: dict) -> dict:
         changes = {**changes, "dub_language": codes or None}
     if "pause" in changes:                     # only "also before a free translation"; "never", of older versions, is gone
         changes = {**changes, "pause": True if changes["pause"] is True else None}
-    for key in ("mkv", "replace", "spend_agreed", "review_auto", "audio_text"):
+    if changes.get("dub_engine") is not None:  # an id of Settings › Voice; "": the engine of the settings
+        changes = {**changes, "dub_engine": str(changes["dub_engine"]) or None}
+    for key in ("mkv", "replace", "spend_agreed", "review_auto", "audio_text", "clone"):
         if changes.get(key) is not None:
             changes = {**changes, key: bool(changes[key])}
     if changes.get("audio_output") is not None:

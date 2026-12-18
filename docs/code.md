@@ -94,7 +94,7 @@ the manager.
 | `review.py`, `glossary.py` | AI review of proper names, validated by the user, shared by the project; which review a project asks for (`review.mode`) and which model reviews (`review.engine`: any translator). |
 | `corrections.py` | Full AI review of a video: every subtitle read in order, the lines to fix proposed (`review`), decided (`decide`) and applied to the words of the transcription in memory before the segmentation (`apply`); `corrections.json` in the working folder. The sure ones accepted without a question when the project asks for it (`accept_sure`, as `review.accept_sure` for the names), listed (`applied_alone`) and taken back (`take_back`). |
 | `translation.py`, `estimation.py` | Translation in numbered chunks (local model, Claude API, Claude Code of the machine on the user's subscription, OpenAI-compatible), and a JSON answer of a given shape from any of them (`complete(schema=…)`, `parse_json`); cost of a translation and of an AI review before spending. |
-| `dubbing.py`, `dubbing_worker.py`, `muxing.py` | Dubbing in a separate Python environment (a short sentence's voice reference completed only with lines of the same voice, `reference_lines`, recognized from speaker vectors of at least 0.5 s of voice, `speaker_bounds`); multi-track MKV, the cover attached. The voice separated from the background (demucs) is made once per video, in `dubbing/separation`, and shared by the dubbed languages; it goes once every voice asked is made (`dubbing.clear_temporary`). Each sentence is written as soon as it is made (`dubbing/sentences-<language>`): a stopped dubbing takes them again (see [Stopping, at once](#stopping-at-once)). |
+| `dubbing.py`, `dubbing_worker.py`, `dubbing_voices.py`, `muxing.py` | Dubbing in a separate Python environment; the voice that dubs is behind a port (`dubbing_voices.py`: OmniVoice, or Pocket TTS on the processor, which says faster a sentence too long for its time), cloned only when the job says so (`clone`: the setting of the project, or of the video, carried by `pipeline.Request`), neutral otherwise (a short sentence's voice reference completed only with lines of the same voice, `reference_lines`, recognized from speaker vectors of at least 0.5 s of voice, `speaker_bounds`); multi-track MKV, the cover attached. The voice separated from the background (demucs) is made once per video, in `dubbing/separation`, and shared by the dubbed languages; it goes once every voice asked is made (`dubbing.clear_temporary`). Each sentence is written as soon as it is made (`dubbing/sentences-<language>`): a stopped dubbing takes them again (see [Stopping, at once](#stopping-at-once)). |
 | `project/` | The project model and the state machine of its steps, its settings, its steps, the rules of what can be done now, its file, and what a choice of the user does (`choices.py`: steps ticked with what they need, how far the work goes, settings written as the work expects them; no disk, no service). |
 | `web/tasks.py` | The queue: one task at a time, except parallel translations through an API. |
 | `web/orchestrator.py` | The commands of a project (create, load, add, tick, settings, start, stop, translate, continue, goal…): each checks it is possible now, changes the project and wakes the work. |
@@ -105,16 +105,19 @@ the manager.
 | `web/server.py`, `web/router.py` | The checks of each request and its answer; the routing (`@route`, `Request`). Standard library `http.server`. |
 | `web/remote.py` | The Conversation tab alone, for another device (a phone, through a proxy: docs/phone.md): the `[web]` settings `listen`, `only`, `names` and `proxies` checked at start (`access`), then asked by `server.py` at each request: which address may connect and with which signed-in user (`client_refused`), under which names (`host_ok`, `origin_ok`), for which routes (`allowed_path`). By default, this machine only and everything. |
 | `docker/` (root of the repository) | The same Conversation tab alone in a container: a Dockerfile and two compose files, beside Tailscale or behind a proxy of one's own. No code of the service. |
-| `web/routes/` | The routes, one file per family of addresses: `pages.py`, `projects.py`, `videos.py` (a lone video, folders, addresses, files dropped), `system.py` (graphics card, cleaning, yt-dlp, dialog boxes, test of an engine); `conversation.py`, `live.py` and `transcripts.py`: see their rows. |
+| `web/routes/` | The routes, one file per family of addresses: `pages.py`, `projects.py`, `videos.py` (a lone video, folders, addresses, files dropped), `system.py` (graphics card, cleaning, yt-dlp, dialog boxes, test of an engine); `conversation.py`, `live.py`, `table.py`, `setup.py` and `transcripts.py`: see their rows. |
 | `web/service.py`, `web/desktop.py` | What the routes share (`manager`, the playlist download, the folder inventory, health); the dialog boxes and the opening of a file on the machine. |
 | `app.py`, `icons/` | The application: the page in a window (pywebview), the service started without a console and stopped when the window closes and its work is done, one window at a time, the shortcut (Windows Start menu, Linux menu entry); the size and place of a window kept (also the subtitles', overlay.py). |
 | `transcripts/` | The text of a video for other programs (contract in the [reference](reference.md#for-other-programs-the-text-of-a-video)): the stable codes of the contract (`errors.py`), the addresses accepted (`addresses.py`: allowed sites, PeerTube rewritten, names resolved and refused when not public), one named token per client (`tokens.py`: the value in a file, the SHA-256 kept), the cache, the journal and the quota counted from it (`store.py`), the subtitles of a site read and given once (`lines.py`), yt-dlp without the user's accounts nor options (`site.py`). No service: tested alone. |
-| `voices.py` | The voice engines (Settings › Engines › Voice): the list, who does what (the dubbing, the Conversation and its fallback), drawn from the `[dubbing]` table until the list is saved, then that table filled from the engine of the dubbing (at each load of the settings). |
-| `web/voice.py`, `voice_worker.py` | The translated voice of a conversation: `voice_worker.py` started in the environment of each voice engine of the Conversation (the first, then its fallback, `voices.chain`; the engines of one environment share one program) and kept for the whole conversation (OmniVoice on the card, Pocket TTS on the processor, alone or when the first cannot), one sentence at a time, each voice's print kept. |
+| `voices.py` | The voice engines (Settings › Engines › Voice): the list, who does what (the dubbing, the Conversation and its fallback), drawn from the `[dubbing]` table until the list is saved, then that table filled from the engine of the dubbing (at each load of the settings). Also which engines take the graphics card (`on_card`) and the voices of each tab, in order (`of_tab`): the rule is written once, for the Conversation, the table, the measure and the sharing of the card. |
+| `hub_access.py`, `hub_probe.py`, `web/static/v2/cloning.js` | What the cloning of a voice waits for on Hugging Face, for an engine whose model has conditions to accept (`hub_access.GATED`: Pocket TTS). `hub_probe.py` is run with the Python of the engine (behind WSL too) and says `ready`, `signed_out`, `terms` or `offline`; asked once for each environment, then on demand (`GET /api/voices/cloning`). A token typed on the page goes to that program by its standard input (`POST /api/voices/cloning/token`) and is kept by `huggingface_hub` there, never by dl-sub-dub. `cloning.js` shows the same block wherever a cloning is asked for, and keeps the answer in the store so that the line of a video says the voice it will really have. |
+| `voice.py`, `voice_worker.py` | The translated voice of a conversation: `voice_worker.py` started in the environment of each voice engine of the Conversation (the first, then its fallback, `voices.chain`; the engines of one environment share one program) and kept for the whole conversation (OmniVoice on the card, Pocket TTS on the processor, alone or when the first cannot), one sentence at a time, each voice's print kept. |
 | `web/conversation.py`, `web/routes/conversation.py`, `web/static/v2/conversation.js`, `modes.js` | The Conversation tab: one conversation at a time, each turn (the sound recorded by the page) converted, transcribed, translated with the turns before, written into its .txt; it ends by itself after `[conversation] idle_end_min` without a turn, or when its page is closed; its kept text is then handed to a command (`hand_to`), and the temporary folder of its translated voice is removed two minutes after the end (`WORK_KEPT_S`); its routes; its page, and the tabs of the page (Videos and files, Conversation, Video calls and listening). |
 | `live_audio.py`, `live_translation.py`, `web/live.py`, `web/live_voice.py`, `web/routes/live.py`, `web/static/v2/live.js`, `web/live_window.py`, `overlay.py`, `web/static/v2/live-subtitles*`, `web/static/v2/settings-live.js`, `live_mic.py`, `live_duck.py`, `process_loopback.py` | The Video calls and listening tab: the sound of a microphone and of an output of the computer (SoundCard, optional), the others' sound taken out of the microphone (the echo cancellation of WebRTC, pywebrtc-audio, optional), cut into sentences at the silences; the translation of each sentence, with Claude Code a `claude` kept open per direction and its relief; one listening at a time, each source transcribed then translated in order, its .txt; the translated voices (`web/live_voice.py`): yours said with your voice cloned into the virtual cable, made the default microphone of Windows meanwhile (`live_mic.py`); theirs said into your headset while the video call is lowered (`live_duck.py`, Windows) and left out of what is listened to (`process_loopback.py`: the sound of the computer without this program's, Windows); its routes and events; its page, and its subtitles in a small window kept on top: the view (live-subtitles-view.js: the page of its own, the picture-in-picture window drawn by live.js, the preview of the Settings), its settings and the window program the service starts (web/live_window.py; overlay.py: drawn by Qt, no frame, seen through; its Animator says what each sentence shows at a time). A trial listening (the service started with `DL_SUB_DUB_LIVE_RECORD=<folder>`, the page says it) keeps there the sound of each source as received, its blocks (level, noise, threshold) and what became of each sentence, to check the cutting against what was really said. |
+| `web/table.py`, `table_cut.py`, `table_people.py`, `table_translation.py`, `web/table_speakers.py`, `speakers_worker.py`, `web/routes/table.py`, `web/static/v2/table.js` | The Around the table tab: the microphone listened to without a break, one table at a time (`web/table.py`, which makes everything ready at the start and stops it at the end). Who speaks when comes from `speakers_worker.py`, a program in an environment of its own (torch, transformers) that `web/table_speakers.py` feeds with the sound and reads back; `table_cut.py` cuts the sound into bubbles where the voice changes (`TurnCutter`), or at the silences without that model (`SilenceCutter`); `table_people.py` makes a print of each stretch of voice (ONNX, in the service itself), groups the prints into people again at each sentence, takes the names the user gives, and keeps the prints of the people named for 7 days when asked (`KnownVoices`); `table_translation.py` translates each sentence with the ones before, read as it is written when the translator can (`stream`). The page gets only the bubbles that changed (Server-Sent Events). The cutters and the grouping are pure, tested without a device. |
 | `web/transcript_jobs.py`, `web/routes/transcripts.py`, `web/static/v2/agents.js` | The requests of other programs: their states, their work in a thread of their own, the turn they share with the queue (`TaskQueue.hold`, `release`), their stop; their routes (token, contract) and those of the page (`/api/agents`), drawn by `agents.js`: the band while a request works, and Settings › Other programs. |
 | `mcp_server.py` | MCP server (stdio, JSON-RPC by hand, standard library): tools over the API for an AI assistant (`TOOLS`, `project_brief`), among them its own review of a video (`get_subtitles`, `propose_corrections`: `corrections.propose`, the same guards as a model's answer). |
+| `programs.py` | Where a program is (ffmpeg, yt-dlp, nvidia-smi…): in the `PATH`, never in the current folder, which Windows would look in first. Every module asks it instead of `shutil.which` (a test holds them to it). |
 | `cancellation.py` | The cancellation: a token that is asked (`cancelled()`, between two pieces of work) and that what waits for a program or a connection listens to (yt-dlp, the dubbing program, the transcription request), told the moment Stop is asked. |
 | `config.py`, `i18n.py`, `states.py`, `steps.py` | Settings in layers, messages in English and French, states as `StrEnum`, steps found done on the disk. |
 | `media.py`, `folder.py` | What a video or audio file holds (ffprobe: picture, audio tracks with their rate, subtitle tracks, the address it came from) and its thumbnail; the videos and sounds of a folder. |
@@ -485,12 +488,13 @@ The pages:
   ticked, pause, review, MKV, MKV in place of the video), what a project starts with: written in it when the page
   makes it (`project/settings.py`, `starting`; the route `POST /api/projects`), so that the work does what the page
   shows.
-- **The two other tabs**, each a page of its own under the same tabs (`ModeFrame` in `modes.js`: Videos and files,
-  Conversation, Video calls and listening): [`conversation.html`](../subtitles/web/static/v2/conversation.html) with
+- **The three other tabs**, each a page of its own under the same tabs (`ModeFrame` in `modes.js`: Videos and files,
+  Conversation, Around the table, Video calls and listening): [`conversation.html`](../subtitles/web/static/v2/conversation.html) with
   `conversation.js`, which a phone can install on its home screen (`conversation.webmanifest`, two PNG icons;
   `manifest-src 'self'` in the Content Security Policy of `server.py`) and which `/` gives when it is the only tab
   served (`[web] only`, `routes/pages.py`); [`live.html`](../subtitles/web/static/v2/live.html) with `live.js`, its
-  subtitles also in a page of their own (`live-subtitles.html`).
+  subtitles also in a page of their own (`live-subtitles.html`); [`table.html`](../subtitles/web/static/v2/table.html)
+  with `table.js`, a screen made for a laptop put on a table (the tabs and the footer leave while it listens).
 
 ```mermaid
 flowchart LR
@@ -589,6 +593,57 @@ tabs add `conversation.css` and `live.css`; the subtitles on top have `live-subt
 written with the nesting of CSS (a rule inside another applies to what is inside it), which browsers read since 2023:
 the variants of a part for a phone or a touch screen sit inside its rule, next to what they change. No preprocessor:
 nothing to build, as for the scripts.
+
+## The models: advice, installation, measure
+
+The chain of a video does not depend on any of this: these modules help to choose, install and check the models the
+tool then talks to. The guide for a person is [models.md](models.md).
+
+| Module | What it does |
+|---|---|
+| [`machine.py`](../subtitles/machine.py) | Reads the machine: system, processor, RAM, each graphics chip with its video memory, free disk. A reader a system (the registry on Windows, `/sys` and `/proc` on Linux, `sysctl` on macOS, `nvidia-smi` everywhere), one `Machine` returned. |
+| [`models.toml`](../subtitles/models.toml) | The models known: what each takes on each kind of chip, its rank for each use, its licence, how far each figure is trusted (`measured`, `published`, `computed`). Also the servers looked for, the small models with their pinned versions and what the settings do with each once installed (`settles`), and the size of card from which a translation model and the dubbing run together (`together_mib`). |
+| [`advice.py`](../subtitles/advice.py) | `choose(machine, use)`: the set advised for a use. |
+| [`setup.py`](../subtitles/setup.py) | What each tab lacks (`state`: every part of every tab looked at at once, each address asked once, `Asked`), the servers that answer (`servers`), the whole report, and the command line `python -m subtitles.setup`. |
+| [`bricks.py`](../subtitles/bricks.py) | Installs a small model in a Python environment of its own: `plan`, `install` (`run`, then `settle`), `installed`. Every pip is given `models-constraints.txt`: the version of each package, as the installer was tried. |
+| [`measure.py`](../subtitles/measure.py) | Runs the engines of a tab as the tab runs them (together; for the videos, one step at a time on a card that cannot hold the translation model and the dubbing) and reads the card at its highest. |
+| [`heat.py`](../subtitles/heat.py) | Stops a local model this tool started when the card nears the temperature where it slows down. |
+| [`web/routes/setup.py`](../subtitles/web/routes/setup.py), [`v2/setup.js`](../subtitles/web/static/v2/setup.js) | The same on the page: Settings › Installation. |
+
+**The models are data, the code only reads them.** The list changes every few months; the way to choose does not.
+`advice.choose` fills the jobs in a fixed order, the translation first because it is the biggest: for each job it
+takes the best-ranked model of `models.toml` one of whose `places` fits what is left of the card and of the RAM. There
+is no `if` per model, per card or per size: a card of 12 GB gets the cloned voice beside the translation model
+because the sum of two figures of the file fits, not because a line of code says so. Adding a model is adding a table
+to the file, and a test (`tests/test_setup.py`) pins what a few typical machines are advised, so that a change of the
+file that changes an advice is seen.
+
+**A table of functions rather than a chain of `if`**, three times:
+
+- `setup.CHECKS` has a function a job (`sound`, `transcription`, `translation`, `voice`, `speakers`), each returning
+  the same three things (ready or not, the name of the engine, why not), and `setup.TABS` says which jobs a tab needs.
+  A new tab is a line of `TABS`; `setup.TRANSLATORS` does the same for the types of translators, and `setup.ENGINES`
+  says where the settings keep the engines of a role: a server of `models.toml` whose role has none is not looked for.
+- `bricks.RUNNERS` has a function a kind of step (`venv`, `pip`, `hub`, `file`), and `bricks.SETTLERS` one a kind of model
+  (`voice`, `speakers`), which writes it into the settings: which kind, under which id and type, is said by `settles`
+  in `models.toml`, so that the names and the folders of a model are in the file and nowhere in the code.
+- An installation is first a **plan**, a list of steps as plain data (`bricks.plan`), then its execution
+  (`bricks.run`). The page shows the plan (size, folder, licence) before anything is downloaded, and the tests check
+  the plans of every model on every kind of machine without a network.
+- The page and the command line install through the same `bricks.install`: one installation at a time in the folder
+  (a lock of the system on a file, released even when its holder is killed), the settings read after the downloads so
+  that what changed meanwhile is kept, and a mark (`<model>.installed`) written after the last step: a model stopped
+  half-way, or one that only shares the environment of another, is not said installed. A step that writes nothing for
+  minutes (a download) is stopped at once all the same: its output is read on a thread of its own.
+
+**What decides is kept apart from what touches the machine.** `heat.Guard.too_hot(reading, now)` only compares a
+reading and a time; reading `nvidia-smi` and stopping a server are given to it. The same for the measure: `measure.Card`
+reads, `measure.text` writes. Both are tested without a graphics card.
+
+The watch of the temperature has no threshold of its own: the card says how many degrees are left before it slows
+itself down (`temperature.gpu.tlimit`), so one rule (3 °C left for 15 s) holds for every card that says it.
+`local_transcription.LocalServer` starts the guard only for a server it started itself, and keeps the reason of the
+stop, which the translator gives back instead of "unreachable".
 
 ## Choices, and why
 

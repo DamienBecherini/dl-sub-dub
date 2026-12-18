@@ -26,12 +26,11 @@ for stream in (sys.stdin, sys.stdout, sys.stderr):
 
 from dubbing_worker import numbers_to_words, pick_device  # noqa: E402 (its neighbour; imported before the input is read)
 
-POCKET_LANGUAGES = {"en": "english", "fr": "french", "de": "german", "es": "spanish", "it": "italian", "pt": "portuguese", "nl": "dutch"}
-POCKET_NEUTRAL = "alba-mackenna/casual"                                 # a voice of Kyutai's own, the same every time
+# What a conversation shares with a dubbing (dubbing_voices.py): the voices of Pocket TTS, the neutral voice of OmniVoice.
+from dubbing_voices import (POCKET_LANGUAGES, POCKET_NEUTRAL, POCKET_READY_MADE, POCKET_VOICES,  # noqa: E402, F401 (some are read from here)
+                            omni_neutral, pocket_print, pocket_voice)
+
 LABELS = {"omnivoice": "OmniVoice", "pocket": "Pocket TTS"}
-NEUTRAL_SEED = 1234                                                    # OmniVoice: the neutral voice drawn once, always the same
-NEUTRAL_TEXT = {"fr": "Bonjour, je vais vous lire la traduction de ce qui vient d'être dit.",
-                "en": "Hello, I am going to read you the translation of what was just said."}
 
 
 def words(text, language):
@@ -51,6 +50,9 @@ def out_of_memory(e: BaseException) -> bool:
     return "out of memory" in t or "outofmemoryerror" in t
 
 
+OMNI_MIB = 4300                                     # what OmniVoice takes (some 4 GB measured)
+
+
 class Omni:
     """OmniVoice on the graphics card, the print of each voice kept."""
     name = "omnivoice"
@@ -59,6 +61,9 @@ class Omni:
         if pick_device(e.get("device") or "auto") != "cuda":
             raise RuntimeError("no graphics card")
         import torch
+        free = torch.cuda.mem_get_info()[0] // 2**20
+        if free < OMNI_MIB:                        # Windows would not fail: it overflows into the RAM, and all of it crawls
+            raise RuntimeError(f"graphics card taken by another program ({free} MiB free, {OMNI_MIB} needed)")
         from omnivoice import OmniVoice
         self.torch = torch
         self.model = OmniVoice.from_pretrained(e["model"], device_map="cuda:0", dtype=torch.float16)
@@ -70,14 +75,7 @@ class Omni:
 
     def neutral(self, language, folder: Path):
         """The neutral voice: drawn once with a fixed seed, kept as a reference so that every sentence has it."""
-        ref = folder / "neutral-omnivoice.wav"
-        text = NEUTRAL_TEXT.get(language, NEUTRAL_TEXT["en"])
-        if not ref.is_file():
-            import soundfile as sf
-            self.torch.manual_seed(NEUTRAL_SEED)
-            audio = self.model.generate(text=text, language=language if language in NEUTRAL_TEXT else "en", num_step=32)[0]
-            sf.write(ref, audio, 24000)
-        return str(ref), text
+        return omni_neutral(self.model, self.torch, language, folder)
 
     def say(self, r, folder: Path):
         ref, ref_text = (r["ref_audio"], r["ref_text"]) if r["voice"] != "neutral" else self.neutral(r["language"], folder)
@@ -101,14 +99,19 @@ class Pocket:
         from pocket_tts import TTSModel
         self.TTSModel = TTSModel
         self.models, self.prints = {}, {}
-        voice = (e.get("neutral_voice") or POCKET_NEUTRAL).strip()
-        self.neutral = voice if "://" in voice or voice.endswith(".wav") else f"hf://kyutai/tts-voices/{voice}.wav"
+        self.neutral = pocket_voice(e.get("neutral_voice"))
 
     def close(self):
         self.models.clear()
 
     def knows(self, language):
         return language in POCKET_LANGUAGES
+
+    @staticmethod
+    def print_of(model, ref, neutral: bool):
+        """The print of a voice from its recording (dubbing_voices.pocket_print: without the weights that clone a
+        voice, the neutral voice is a ready-made one and a voice to clone stays refused)."""
+        return pocket_print(model, ref, neutral)
 
     def say(self, r, folder: Path):
         name = POCKET_LANGUAGES[r["language"]]
@@ -118,7 +121,7 @@ class Pocket:
         ref = r["ref_audio"] if r["voice"] != "neutral" else self.neutral
         key = (name, r["voice"], ref)
         if key not in self.prints:
-            self.prints[key] = model.get_state_for_audio_prompt(ref)
+            self.prints[key] = self.print_of(model, ref, r["voice"] == "neutral")
         audio = model.generate_audio(self.prints[key], words(r["text"], r["language"]))
         return audio.detach().cpu().numpy(), model.sample_rate
 

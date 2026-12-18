@@ -7,7 +7,7 @@ its subtitles) is light and takes no turn. Downloading the audio and transcribin
 runs and its time left, it never waits behind a project; while it holds the turn, a task of the page waits for it.
 
 A request leaves nothing behind: its working folder is deleted whatever its end (done, failed, cancelled), and at the
-start of the service. A finished request stays readable KEEP_S, then 404; its text stays in the cache.
+start of the service; its end is said only then, its turn given back. A finished request stays readable KEEP_S, then 404; its text stays in the cache.
 """
 import logging
 import secrets
@@ -124,7 +124,7 @@ class Jobs:
                 job.state, job.progress, job.remaining_s, job.cached, job.result = "done", 1, 0, True, kept
                 with self.lock:
                     self.jobs[job.id] = job
-                self._note(job)
+                self._note(job, "done")
                 return 200, job.to_dict()
         with self.lock:
             running = next((j for j in self.jobs.values() if j.state not in FINISHED), None)
@@ -166,7 +166,7 @@ class Jobs:
         s = transcripts.settings(cfg)
         work = transcripts.root() / "work" / job.id
         job.started = time.time()
-        held = False
+        held, end, error = False, "failed", None            # the end is said last, once nothing is left of the work
         try:
             work.mkdir(parents=True, exist_ok=True)
             self._check(job)
@@ -183,9 +183,7 @@ class Jobs:
             key = store.video_key(info["site"], info["video_id"], wanted)
             kept = None if job.request["fresh"] else store.cached(key, s["cache_days"])
             if kept:
-                job.cached, job.result = True, kept
-                job.set("done", 1)
-                job.remaining_s = 0
+                job.cached, job.result, end = True, kept, "done"
                 return
             job.remaining_s = self._estimate(cfg, duration)
             chosen = site.choose(info, wanted)
@@ -213,28 +211,27 @@ class Jobs:
                           "doubt": {"code": doubt["code"], "share": doubt["share"]} if doubt else None,
                           "fetched_at": _iso(time.time()), "lines": text, "text": joined}
             store.keep(job.result, key, store.address_key(job.address.key, wanted), s["cache_mb"])
-            job.set("done", 1)
-            job.remaining_s = 0
+            end = "done"
         except Cancelled:
-            job.set("cancelled")
+            end = "cancelled"
         except TranscriptError as e:
             if job.cancellation():
-                job.set("cancelled")
+                end = "cancelled"
             else:
-                job.error = e
-                job.set("failed")
+                error = e
         except Exception:                                   # noqa: BLE001 (a request must not kill the service)
             log.exception("transcripts: request %s", job.id)
-            job.error = TranscriptError("internal")
-            job.set("failed")
+            error = TranscriptError("internal")
         finally:
             if held:
                 self.queue.release(job)
             shutil.rmtree(work, ignore_errors=True)
             job.finished = time.time()
-            job.remaining_s = 0 if job.state == "done" else None
-            job.progress = 1 if job.state == "done" else None
-            self._note(job)
+            try:
+                self._note(job, end, error)
+            finally:
+                job.error, job.remaining_s = error, 0 if end == "done" else None
+                job.set(end, 1 if end == "done" else None)
 
     def _check(self, job: Job):
         if job.cancellation():
@@ -335,15 +332,15 @@ class Jobs:
         log.warning("transcripts: the graphics card is full (%s MiB free)", "?" if free is None else free)
         raise TranscriptError("gpu_busy", **({"free_mb": free} if free is not None else {}))
 
-    def _note(self, job: Job):
+    def _note(self, job: Job, end: str, error: TranscriptError | None = None):
         r = job.result or {}
         try:
             store.note({"at": _iso(job.created), "at_s": job.created, "client": job.client, "url": job.address.url,
                         "title": r.get("title", ""), "origin": r.get("origin", ""), "cached": job.cached,
                         "work_s": round((job.finished or time.time()) - (job.started or job.created), 1),
-                        "outcome": job.error.code if job.error else job.state, "counted": job.counted,
-                        **({"details": {k: v for k, v in job.error.details.items() if isinstance(v, (int, float, str))}}
-                           if job.error and job.error.details else {})})
+                        "outcome": error.code if error else end, "counted": job.counted,
+                        **({"details": {k: v for k, v in error.details.items() if isinstance(v, (int, float, str))}}
+                           if error and error.details else {})})
         except OSError as e:
             log.warning("transcripts: journal not written: %s", e)
 

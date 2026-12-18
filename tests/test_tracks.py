@@ -116,7 +116,7 @@ def test_a_track_whose_language_is_not_a_plain_code_is_refused(tmp_path):
 def test_the_download_takes_the_tracks_chosen(g, tmp_path, monkeypatch):
     seen = []
 
-    def download(url, command, log, folder, name, cancelled, extra=(), on_line=None, keep_partial=None):
+    def download(url, command, log, folder, name, cancelled, extra=(), on_line=None, keep_partial=None, stop_if_degraded=False):
         seen.append(list(extra))
         f = tmp_path / "001 - Squid.mp4"
         f.write_bytes(b"x")

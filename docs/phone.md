@@ -90,7 +90,7 @@ The rest of this guide is the other way, with your own name, proxy and VPN, and 
 
 ## 1. The service
 
-On the machine that stays on (Python 3.11 or later; here Debian 13, Python 3.13):
+On the machine that stays on (Python 3.12 or later; here Debian 13, Python 3.13):
 
 ```
 sudo apt install git python3 python3-venv ffmpeg
@@ -242,6 +242,10 @@ Check, from a computer of the home: `https://conversation.example.invalid` shows
 `curl -si -H "Remote-User: me" https://conversation.example.invalid/` is sent to it too (a forged user opens nothing);
 `https://conversation.example.invalid/static/v2/conversation.webmanifest` answers without sign-in.
 
+Two traps are written in this file: the identity headers a client sends are always removed (otherwise anyone would
+say they are signed in), and `route` keeps the order written (without it, Caddy also removes the `Remote-User`
+Authelia has just set).
+
 ## 5. The VPN
 
 So that the phone reaches the proxy from outside, without opening the proxy to the Internet. Tried with
@@ -290,19 +294,34 @@ A conversation ends with « End », when the application is closed, or by itself
 
 The translation said aloud by the phone, with the voice of the one who spoke, cloned from their own turns. Without a
 graphics card: [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) on the processor, for English, French, German,
-Spanish, Italian, Portuguese and Dutch. In the environment of the service:
+Spanish, Italian, Portuguese and Dutch.
+
+**With the installer.** This way of running has no Settings page, so it is the command:
 
 ```
-.venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu    # torch without CUDA: gigabytes less
-.venv/bin/pip install pocket-tts soundfile num2words
-.venv/bin/hf auth login                                                          # a read token of your account
+.venv/bin/python -m subtitles.setup --install pocket-tts          # says what it would download, where, under which licence
+.venv/bin/python -m subtitles.setup --install pocket-tts --yes    # does it
 ```
 
-The model that clones a voice is under conditions on Hugging Face: accept them on the page of
-[kyutai/pocket-tts](https://huggingface.co/kyutai/pocket-tts) with your account first, then give a read token to
-`hf auth login`. The models are downloaded at the first conversation in each language.
+It makes a Python environment of its own in `~/.config/subtitles/models` (torch without CUDA on a machine without
+an NVIDIA card: about 0.3 GB in all), with the versions the measures were made with, and writes the voice engine in
+`config.json` (`voices`, and `voice_engine` of `conversation`). Tried on Windows and on Linux inside WSL 2, with an NVIDIA card and as a machine without one installs it: the voice says a sentence on the processor.
 
-Then, in `config.json`:
+**By hand**, in the environment of the service (the way that was tried on this server), with the same versions (`-c`:
+the file that gives every package they bring the version the installer was tried with):
+
+```
+.venv/bin/pip install -c subtitles/models-constraints.txt torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu    # torch without CUDA: gigabytes less
+.venv/bin/pip install -c subtitles/models-constraints.txt pocket-tts==4.0.1 soundfile==0.14.0 num2words==0.5.14
+```
+
+**Cloning a voice needs an account; the neutral voice does not.** The model that clones a voice is under conditions
+on Hugging Face: accept them on the page of [kyutai/pocket-tts](https://huggingface.co/kyutai/pocket-tts) with your
+account, then give a read token of that account to `hf auth login` (`.venv/bin/hf`, or
+`~/.config/subtitles/models/env/bin/hf` with the installer). Without it, only the neutral voice speaks. The models
+are downloaded at the first conversation in each language.
+
+Then, in `config.json` (the installer wrote `voices` already; by hand, write it too):
 
 ```json
   "voices": [

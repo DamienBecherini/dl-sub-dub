@@ -141,6 +141,22 @@ def language_name(code: str) -> str:
     return name or t("lang.unknown", code=code)
 
 
+def number(x: float, digits: int = 1) -> str:
+    """A number as the language writes it ("4,2" or "4.2"), `digits` decimals at most and no useless zero."""
+    text = f"{x:.{digits}f}"
+    return (text.rstrip("0").rstrip(".") if "." in text else text).replace(".", t("est.decimal"))
+
+
+def colon() -> str:
+    """What stands between a label and what it says, in a report written as text: ": " in English, " : " in French."""
+    return t("est.colon")
+
+
+def gb(mib: float) -> str:
+    """A memory given in MiB, in GB as the language writes it: one decimal, none from 10 GB."""
+    return number(mib / 1024, 0 if mib >= 10240 else 1)
+
+
 def variants(key: str) -> list[str]:
     """The text of this key in every language (to recognise a log line written in another one)."""
     return [v for c in available() for v in [catalog(c).get(key)] if isinstance(v, str)]

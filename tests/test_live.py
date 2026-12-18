@@ -672,6 +672,29 @@ def test_your_sentences_said_in_order_with_your_longest_one_as_the_voice(speakin
     assert not s.work.exists() and not engine.stopped                        # its folder removed; the engine is the listening's
 
 
+def test_a_voice_recorded_beforehand_is_the_one_cloned_whatever_is_said(speaking, tmp_path):
+    mine = tmp_path / "mine.wav"
+    live_audio.to_wav(tone(1), mine)
+    s = speaking.module.Speaker(FakeVoice([], tmp_path), {"id": "out", "name": "Speakers"}, lambda: None, language="de",
+                                reference=speaking.module.Recorded(mine, "Guten Tag."))
+    until = time.time() + 5
+    while not FakeVoice.warmed and time.time() < until:
+        time.sleep(0.01)
+    assert FakeVoice.warmed == [("Hallo zusammen.", "de", "me")]             # its print made before the first sentence
+    s.remember(tone(6), "Une longue phrase.")
+    lines = [{"n": n, "translated": "Danke.", "target": "de"} for n in (1, 2, 3)]
+    for line, clone in zip(lines, (True, False, True)):                      # someone else speaks, then you again
+        s.use(clone)
+        s.say(line)
+        until = time.time() + 5
+        while line.get("voice") != "said" and time.time() < until:
+            time.sleep(0.01)
+    s.stop()
+    mine_asked = ("Danke.", "de", "me", "mine.wav", "Guten Tag.")
+    assert FakeVoice.asked == [mine_asked, ("Danke.", "de", "neutral", None, ""), mine_asked]
+    assert mine.is_file()
+
+
 def test_a_voice_is_played_with_sound_queued_ahead_and_to_its_end(tmp_path, monkeypatch):
     """SoundCard queues 10 ms by default: the program late by more left a hole in the voice (27/11/2026)."""
     written, asked = [], []
@@ -1127,6 +1150,10 @@ def test_a_listening_with_the_voice_taken_out_says_when_it_was_heard():
     assert capture.late_s == 0
     capture.remover = live_audio.VoiceRemover()
     assert capture.late_s == pytest.approx(0.3) and capture.stats()["voices"] == 0
+
+
+def test_a_sound_brought_to_another_rate_keeps_its_length():
+    pytest.importorskip("soxr", reason='the voices of a listening: pip install ".[live]"')
     assert live_audio.resample(np.ones(24000, dtype=np.float32), 24000).shape == (RATE,)
 
 

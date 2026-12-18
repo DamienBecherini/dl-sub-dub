@@ -232,7 +232,9 @@ def youtube(req):
     video of the list (alone: "Start"; the whole list: POST /api/playlist)."""
     d = req.json()
     cfg = config.load()
-    url, output_dir = d.get("url", ""), source.download_dir(cfg, d.get("output_dir"))
+    url, output_dir = str(d.get("url") or "").strip(), source.download_dir(cfg, d.get("output_dir"))
+    if not source.is_url(url):
+        return 200, {"ok": False, "detail": i18n.t("err.not_addresses", lines=url[:80] or "-")}
     try:
         p = source.playlist_info(url, _ytdlp(cfg))
         answer = {"ok": True}

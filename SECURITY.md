@@ -12,6 +12,7 @@ keys and your machine, where it lives in the code, and what it does not cover.
 |---|---|---|
 | Another computer reaches the service | It listens on `127.0.0.1` only, unless `[web]` opens the Conversation tab alone to a proxy that signs the user in (see The network) | [`web/server.py`](subtitles/web/server.py), `serve`; [`web/remote.py`](subtitles/web/remote.py) |
 | A website you visit drives the API (CSRF) | `POST`/`PUT` carrying the `Origin` of another site are refused; so is any request the browser marks as made by another site (`Sec-Fetch-Site`) | `Handler._foreign` |
+| A website sends a form that reads as JSON | A body is read as JSON only when the request says so (`Content-Type: application/json`), which a page of another site cannot send without asking the service first; anything else is refused (415). A second lock after `Origin` | [`web/router.py`](subtitles/web/router.py), `Request.json` |
 | A website reaches the service through its own name (DNS rebinding) | Any `Host` other than `127.0.0.1` or `localhost` on the port is refused (the names of `[web] names` are accepted too when the Conversation is opened from a phone) | `Handler._foreign` |
 | A website shows the page in a hidden frame and steers your clicks (clickjacking) | `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every answer | `Handler._security_headers` |
 | A website reads the answers of the API | No CORS header is ever sent: the browser keeps them from other sites | `Handler._send` |
@@ -19,6 +20,9 @@ keys and your machine, where it lives in the code, and what it does not cover.
 | A file named `.mp4` that is a program | Media files are only read (ffprobe, ffmpeg); **Open** plays only video and sound extensions, through the system's player | [`web/desktop.py`](subtitles/web/desktop.py), `open_path`, `PLAYABLE` |
 | A command built from a name or a title | Every program is started with a list of arguments, never through a shell | everywhere `subprocess` is used |
 | The site of a video gives a trapped language code (`../../x`) to one of its tracks | The code names a file and goes into options of yt-dlp: only a plain code (letters, digits, hyphens) is accepted, the other tracks are not offered | [`tracks.py`](subtitles/tracks.py), `is_language` |
+| A language asked for that is a path (`?language=../../x`) | It names the file of the translation kept: only a plain code is accepted, the same rule | [`web/routes/projects.py`](subtitles/web/routes/projects.py), `item_subtitles` |
+| A list of files sent in place of a sound (the Conversation) | ffmpeg is told what a sound may be (WebM, Ogg, MP4, WAV, MP3, FLAC) and to read that file alone: a playlist or a list of files is refused, not followed to what it names | [`web/conversation.py`](subtitles/web/conversation.py), `SOUND_ALONE` |
+| A program named like one of ours (`ffmpeg.exe`) in the folder the tool is started from | Windows looks in the current folder first: here a program is looked for in the `PATH` only, and Windows is told the same for what is started by its name | [`programs.py`](subtitles/programs.py) |
 | A path that climbs out of the page's folder | Static files are served only from inside `web/static/` | [`web/routes/pages.py`](subtitles/web/routes/pages.py), `static_file` |
 | A file dropped on the page overwrites another | Only its name is kept (no folder), and it goes into the output folder; a different file of that name stays, the copy takes "name (2).ext" | [`web/routes/videos.py`](subtitles/web/routes/videos.py), `upload_file`, `free_name` |
 | A file dropped on the page fills the disk | The page says where it will be copied and how much room is left, and asks first; the service refuses a copy the disk has no room for | [`web/routes/videos.py`](subtitles/web/routes/videos.py), `upload_room`, `upload_file` |
@@ -41,7 +45,9 @@ keys and your machine, where it lives in the code, and what it does not cover.
   the proxy's: put it behind a VPN rather than on the Internet. A proxy on the machine of the service itself (Tailscale
   beside it in a container: docs/phone.md, "The short way") comes from `127.0.0.1`, which the service always accepts:
   no signed-in user is asked then, and that proxy alone decides who opens the page (every device of your Tailscale
-  network; never switch Funnel on). Everything else, to use it from another
+  network; never switch Funnel on). The service believes `Remote-User` from the address of `proxies` and cannot check
+  more: nothing else must be able to reach its port from that address. In a container the port is published on its
+  machine alone by default, because Docker may show every caller under one address ([docker/README.md](docker/README.md)). Everything else, to use it from another
   machine you would have to expose it yourself, which this tool does not do and does not recommend.
 - **Requests from web pages.** A page you visit in your browser can send requests to `127.0.0.1`. Four locks stop it:
   - **Origin.** A browser always sends `Origin` with a `POST` or `PUT`. One from another site is refused before any
@@ -74,8 +80,8 @@ keys and your machine, where it lives in the code, and what it does not cover.
   dubbing worker are started with argument lists. The PowerShell of the dialog boxes reads the starting folder, its
   title and its filter from its environment, and the AppleScript of macOS gets them as arguments: never pasted into
   code (PowerShell also ends a quoted string at a typographic apostrophe, as in a folder « d’été »).
-- **Addresses.** Only `http://` and `https://` addresses go to yt-dlp, after its options: an entry cannot become an
-  option. The address written in a video file (the one it was downloaded from) is contacted only if you ask for the
+- **Addresses.** Only `http://` and `https://` addresses go to yt-dlp, after its options and after `--`: an entry
+  cannot become an option. The address written in a video file (the one it was downloaded from) is contacted only if you ask for the
   tracks of its site.
 - **What the site of a video says is data.** Its title names the file: yt-dlp replaces the characters a disk
   refuses, and the tool cuts it to the length a file name accepts. The language code of a track is checked before it
@@ -124,15 +130,29 @@ so:
   command line does not ask (the command is the go-ahead).
 - **To the sites of the videos**: what yt-dlp asks, as when you watch them; cookies only if you added
   `--cookies-from-browser` yourself.
-- **To Hugging Face**: the download of the voice models at first use (dubbing, translated voice), with the token of
-  your account for Pocket TTS. **To Tailscale**, only in the short way of the phone (docs/phone.md): an account there,
+- **To Hugging Face**: the download of the voice models at first use (dubbing, translated voice), each at a fixed
+  revision: the speaker model of the dubbing and the neutral voice of Pocket TTS in the code, the models of Pocket
+  TTS in its package. An engine you write by hand with the name of a model (`k2-fsa/OmniVoice`) takes its latest
+  version. The token of your account is used only to clone a voice with Pocket TTS (its ready-made voice needs none).
+  You give it with `hf auth login` in the environment of the engine, or in the field the page shows where a cloning is
+  asked for: the token then goes to that environment by the standard input of a program (never on a command line),
+  the `huggingface_hub` package keeps it in its own folder, and dl-sub-dub writes it neither in its settings nor in a
+  log. That field and its routes are not served to another device.
+- **When you install a model from Settings › Installation** (or `python -m subtitles.setup --install`), and only
+  then: its packages from PyPI and PyTorch's own index, at the versions `subtitles/models.toml` names; its model from
+  Hugging Face, at a pinned revision; the file of the prints of the voices from its repository, kept only if its
+  SHA-256 is the one expected. The page says the size and the licence first. The packages these pull in come at the
+  versions of `subtitles/models-constraints.txt`, the ones the installer was tried with. None is checked against a
+  known print (pip's `--require-hashes`): a package replaced on its index under the same version would be installed.
+- **To Tailscale**, only in the short way of the phone (docs/phone.md): an account there,
   and the page carried through its network, encrypted between your devices.
 - **Nothing else**: no telemetry, no account for the tool itself, no update check.
 
 ## Your rights over the videos
 
 Only process videos you have the right to use, and only clone a voice (dubbing) with that right too. The tool does
-not check it for you.
+not check it for you: a dubbing says the translation with a neutral voice, and clones the voices of a video only for a
+project (or a video) where you ticked that the people heard agree. A voice is personal data; that box is your word.
 
 In a conversation, your voice is cloned to say your translation; the voice of the person in front of you only as the
 settings say (`other_voice`: neutral unless they agree, the default; or cloned: ask them first, the model of Pocket TTS
@@ -140,6 +160,11 @@ requires their explicit consent). What the translated voice needs
 of the voices (the recording a voice is cloned from, the sentences said) lives in a temporary folder, removed two
 minutes after the end of the conversation; no recording of a person said with the neutral voice is kept. The sounds
 of the turns are kept only when you ask (off by default).
+
+Around the table, the people you name can be recognised the next days, if you tick the box: what is kept is a print of
+256 numbers a person, never their sound nor their sentences, removed 7 days after it was first kept
+([docs/table.md](docs/table.md)). A voice is a personal thing: tell the people at the table, and tick it only if
+they agree.
 
 ## What it does not protect against
 

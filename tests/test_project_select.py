@@ -125,7 +125,7 @@ def base(tmp_path, monkeypatch, fake_sites):
 
 
 def call(url, method="GET", body=None):
-    req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(), method=method, headers={"X-Language": "en"})
+    req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(), method=method, headers={"X-Language": "en", "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             return r.status, json.loads(r.read() or b"{}")

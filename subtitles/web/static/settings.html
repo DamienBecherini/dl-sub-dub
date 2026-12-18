@@ -49,6 +49,8 @@
       <a class="cfg-cat" href="#live" data-cat="live"><span class="cfg-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="11" rx="2"/><path d="M16 9l5-3v9l-5-3M6 19h8M6 13h7"/></svg></span>
         <span class="cfg-t"><b data-i18n="ui.cfg.cat.live"></b><span class="cfg-sum" data-sum="live"></span></span><span class="cfg-dot" hidden></span><span class="cfg-chev" aria-hidden="true">›</span></a>
       <p class="cfg-group" data-i18n="ui.cfg.group.engines"></p>
+      <a class="cfg-cat" href="#setup" data-cat="setup"><span class="cfg-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v10M8 9l4 4 4-4M5 15v4h14v-4"/></svg></span>
+        <span class="cfg-t"><b data-i18n="ui.cfg.cat.setup"></b><span class="cfg-sum" data-sum="setup"></span></span><span class="cfg-dot" hidden></span><span class="cfg-chev" aria-hidden="true">›</span></a>
       <a class="cfg-cat" href="#transcription" data-cat="transcription"><span class="cfg-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 11v2"/></svg></span>
         <span class="cfg-t"><b data-i18n="ui.cfg.cat.transcription"></b><span class="cfg-sum" data-sum="transcription"></span></span><span class="cfg-dot" hidden></span><span class="cfg-chev" aria-hidden="true">›</span></a>
       <a class="cfg-cat" href="#translation" data-cat="translation"><span class="cfg-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h8M8 3v2M6 5c0 4 2 7 6 9M10 5c0 4-3 8-6 9"/><path d="M13 21l4-9 4 9M14.5 18h5"/></svg></span>
@@ -299,6 +301,12 @@
         <label><span class="label-line"><span data-i18n="ui.cfg.tr_cache_days"></span> <span class="tip" role="button" tabindex="0" data-i18n-tip="ui.tip.tr_cache">?</span></span> <input type="number" id="cfg-tr-cache-days" min="0" max="365"></label>
         <label><span data-i18n="ui.cfg.tr_cache_mb"></span> <input type="number" id="cfg-tr-cache-mb" min="0" step="50"></label>
       </div>
+    </section>
+
+    <section class="cfg-page" id="cat-setup" data-cat="setup" aria-labelledby="cat-setup-title" hidden>
+      <h3 class="cfg-title"><a class="cfg-back" href="#" data-i18n-aria-label="ui.cfg.back_list" data-i18n-title="ui.cfg.back_list">←</a> <span id="cat-setup-title" tabindex="-1" data-i18n="ui.cfg.cat.setup"></span></h3>
+      <p class="help" data-i18n="ui.cfg.setup_help"></p>
+      <div id="setup-root" data-no-save></div>   <!-- the machine, what is ready, the models advised, the servers found, the small models: v2/setup.js -->
     </section>
 
     <section class="cfg-page" id="cat-app" data-cat="app" aria-labelledby="cat-app-title" hidden>

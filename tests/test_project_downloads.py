@@ -27,7 +27,7 @@ def g(tmp_path, monkeypatch):
 
 
 def fake_download(tmp_path, monkeypatch, fail=(), seen=None):
-    def download(url, command, log, folder, name, cancelled, extra=(), on_line=None, keep_partial=lambda: False):
+    def download(url, command, log, folder, name, cancelled, extra=(), on_line=None, keep_partial=lambda: False, stop_if_degraded=False):
         if seen is not None:
             seen.append((url, command, name))
         if url in fail:

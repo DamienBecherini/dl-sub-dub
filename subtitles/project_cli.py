@@ -33,7 +33,8 @@ def parse_stages(text: str) -> list[Stage]:
 
 def run(entries: list[str], stages: list[Stage], cfg: dict, log, *, project_dir: str | None = None, name: str | None = None,
         transcription: str | None = None, translator: str | None = None, spoken_language: str | None = None,
-        languages: list[str] | None = None, mkv: bool | None = None, order: str | None = None, manager=None, ask=input) -> int:
+        languages: list[str] | None = None, mkv: bool | None = None, order: str | None = None, clone: bool = False, dub_engine: str = "", manager=None,
+        ask=input) -> int:
     from .web.manager import Manager      # no import of the web package for a single video
 
     found = sources.resolve(entries, source.ytdlp_command(cfg))
@@ -60,6 +61,10 @@ def run(entries: list[str], stages: list[Stage], cfg: dict, log, *, project_dir:
             options["language"] = spoken_language
         if mkv is not None:
             options["mkv"] = mkv
+        if clone:                                   # said on the command line: the people heard agree
+            options["clone"] = True
+        if dub_engine:
+            options["dub_engine"] = dub_engine
         run_ = g.projects.create(root.as_posix(), items, options, title, stages, start=False)
         log(i18n.t("log.cli_project_new", n=len(items), file=run_.file))
     if order:                                            # "videos": each one to its end, then the next (as on the page)

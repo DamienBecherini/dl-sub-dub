@@ -29,6 +29,7 @@ vérifiez à la source avant de vous y fier).
 | [transcription-handy-like](https://github.com/DamienBecherini/transcription-handy-like/blob/main/README.fr.md) | Le serveur de transcription | MIT (ses propres [avis](https://github.com/DamienBecherini/transcription-handy-like/blob/main/THIRD_PARTY_NOTICES.md) listent ce qu'il utilise) |
 | Parakeet Ultra (`handy-computer/parakeet-ultra-gguf`) | Son modèle de reconnaissance de la parole | CC BY 4.0 |
 | Silero VAD v6.2 (`handy-computer/silero-vad-v6.2-gguf`) | Sa détection de la voix | MIT |
+| Cohere Transcribe 2.0 | Le modèle de reconnaissance conseillé autour d'une table, quand le serveur l'a | Apache-2.0 |
 
 ### Traduction
 
@@ -38,6 +39,8 @@ vérifiez à la source avant de vous y fier).
 | L'API Claude, avec le paquet facultatif `anthropic` (MIT) | Traduire, relire les noms propres | Les conditions d'utilisation d'Anthropic ; payant |
 | Claude Code, sur votre abonnement Claude | Traduire, relire | Les conditions d'Anthropic pour cet usage d'un abonnement (elles ont changé en 2026 : vérifiez-les) |
 | Une autre API compatible OpenAI | Traduire | Les conditions du fournisseur |
+| Les modèles locaux conseillés dans [docs/models.fr.md](docs/models.fr.md) : Qwen4-35B-A3B, Qwen3.6-35B-A3B, TranslateGemma 4B | Traduire sur votre machine | Qwen : Apache-2.0 ; TranslateGemma : les conditions d'utilisation de Gemma. Vous les téléchargez vous-même. |
+| [PolyStrata](https://github.com/simplexai-labs/PolyStrata) | Faire tourner la version 2 bits de Qwen4 | MIT |
 
 ### La fenêtre de l'application (facultative)
 
@@ -86,6 +89,17 @@ Installés par `pip install ".[live]"` et `".[overlay]"`, ou par vous-même ([do
 | PySide6-Essentials (Qt) | La fenêtre « Sous-titres par-dessus » | LGPL-3.0-only, GPL-2.0-only ou GPL-3.0-only |
 | [VB-CABLE](https://vb-audio.com/Cable/) (Windows) | Le micro virtuel donné à l'application de réunion | Donationware : gratuit, un don est bienvenu (voir son site) |
 | [OBS Studio](https://github.com/obsproject/obs-studio) | La caméra virtuelle | GPL v2 ou ultérieure |
+
+### Autour de la table (facultatif)
+
+Installé avec `pip install ".[table]"`, depuis Réglages › Installation ou par vous-même ([docs/table.fr.md](docs/table.fr.md)) ; ce dépôt n'en embarque rien.
+
+| Outil | Sert à | Licence |
+|---|---|---|
+| [onnxruntime](https://github.com/microsoft/onnxruntime) | Faire tourner le modèle des empreintes des voix | MIT |
+| [WeSpeaker](https://github.com/wenet-e2e/wespeaker), `voxceleb_resnet34_LM` | L'empreinte de chaque voix | La boîte à outils : Apache-2.0 ; le modèle : CC BY 4.0 |
+| [Nemotron-3-Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) | Qui parle, et quand | Voir sa page (OpenMDW 1.1) |
+| PyTorch, Transformers, [librosa](https://github.com/librosa/librosa) | Faire tourner ce modèle, dans son propre environnement | De type BSD, Apache-2.0, ISC |
 
 ### La Conversation sur un téléphone (facultatif)
 

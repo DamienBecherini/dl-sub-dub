@@ -2,14 +2,24 @@
 user folder (history, last project, speeds): an archived task would otherwise replace the real history."""
 import os
 import re
+import tempfile
 import time
 from pathlib import Path
 
 import pytest
 
-from subtitles.web import last_project
-from subtitles import i18n, language, source, tracks, transcripts
-from subtitles.web import tasks, timing
+# Before the code is imported: the folder of the application and of the user's data is a temporary one for the whole
+# test process. The modules keep the paths of the data files from their import (last project, history, speeds…), and
+# a thread of a test can save after the end of the test, once its own redirection below is undone: it then writes in
+# this folder, never in the user's (02/12/2026: the project of a test became the user's last project, offered by the
+# page). The processes the tests start inherit it.
+_STATE = tempfile.mkdtemp(prefix="dl-sub-dub-tests-")
+os.environ["LOCALAPPDATA"] = _STATE
+os.environ["XDG_CONFIG_HOME"] = _STATE
+
+from subtitles.web import last_project  # noqa: E402
+from subtitles import gpu, i18n, language, source, tracks, transcripts  # noqa: E402
+from subtitles.web import tasks, timing  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -19,14 +29,18 @@ def _french_language():
     i18n.set_language(None)
 
 
+def _redirect_user_files(patch, folder):
+    patch.setattr(tasks, "HISTORY_FILE", folder / "history.json")
+    patch.setattr(last_project, "FILE", folder / "last_project.json")
+    patch.setattr(timing, "FILE", folder / "speeds.json")
+    patch.setattr(timing, "_memory", None)
+    patch.setattr(language, "USER_LISTS", folder / "function_words")     # the lists of the tool alone
+    patch.setattr(transcripts, "ROOT", folder / "transcripts")            # tokens, cache, journal
+
+
 @pytest.fixture(autouse=True)
 def _user_files_in_tmp(tmp_path, monkeypatch):
-    monkeypatch.setattr(tasks, "HISTORY_FILE", tmp_path / "user" / "history.json")
-    monkeypatch.setattr(last_project, "FILE", tmp_path / "user" / "last_project.json")
-    monkeypatch.setattr(timing, "FILE", tmp_path / "user" / "speeds.json")
-    monkeypatch.setattr(timing, "_memory", None)
-    monkeypatch.setattr(language, "USER_LISTS", tmp_path / "user" / "function_words")     # the lists of the tool alone
-    monkeypatch.setattr(transcripts, "ROOT", tmp_path / "user" / "transcripts")       # tokens, cache, journal
+    _redirect_user_files(monkeypatch, tmp_path / "user")
 
 
 @pytest.fixture(autouse=True)
@@ -36,6 +50,12 @@ def _no_site_reading(monkeypatch):
     def offline(url, command):
         raise source.SourceError("no site reading in the tests")
     monkeypatch.setattr(tracks, "site_info", offline)
+
+
+@pytest.fixture(autouse=True)
+def _no_card(monkeypatch):
+    """The same result on every machine: what depends on the size of the graphics card gives it in its own test."""
+    monkeypatch.setattr(gpu, "read_memory", lambda: None)
 
 
 # --- the page in a real browser (tests/test_page_*.py) ---------------------------------------------------------------

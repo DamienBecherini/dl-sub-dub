@@ -1,0 +1,234 @@
+# The models dl-sub-dub knows how to advise, what each needs and what it is worth: data, read by advice.py (the Settings,
+# `python -m subtitles.setup`, AGENTS.md). Adding a model is adding a table here, and its measures in docs/models.md.
+#
+# `level`, for each figure, says how far to trust it:
+#   "measured"   by us, on the test machine (Core Ultra 9 285H, 32 GB of RAM, RTX 5070 Laptop 8 GB, Arc 140T, Windows 11)
+#   "published"  by the author of the engine or of the model, on another machine
+#   "computed"   from the sizes of the files and what was measured elsewhere: never run
+#
+# `places`, in order of preference: where the model runs and what it takes there. `chip`: nvidia, amd, intel, apple, or
+# cpu. vram_mib: taken on the card; ram_gib: the RAM of the whole machine it takes to be comfortable.
+# `uses`: how good a choice it is for each use (1: the first one tried; absent: not advised there).
+# `download_gb`: what its files weigh. A model this tool installs itself (engine "brick") has none: its brick, at the
+# end of this file, says what is downloaded.
+checked = 2026-12-17                    # when the choice of models was last looked at: they age fast
+reserve_mib = 700                       # of a card, left to the screen and the system
+margin_mib = 400                        # between what is computed and a full card: Windows overflows into the RAM without a word
+# A card from this size holds a local translation model and a voice on the card at the same time. Not measured: a
+# card of 16 GB is the first one sure to, whatever the model. Under it the tool keeps the voice off the card beside a
+# local translation model (gpu.voices_beside), until the setting `gpu_sharing` says otherwise.
+together_mib = 15000
+
+[measured_on]                           # a machine close to this one: the whole set was run as advised
+vram_mib = [7500, 9000]
+ram_mib = 30000
+system = "windows"
+
+# --- Transcription ------------------------------------------------------------------------------------------------------
+[[models]]
+id = "cohere-transcribe-2"
+role = "transcription"
+name = "Cohere Transcribe 2.0, Q4"
+licence = "Apache-2.0"
+download_gb = 1.4
+engine = "transcription-handy-like"
+uses = { table = 1 }
+places = [
+  { chip = "intel", name = "arc", ram_gib = 24, level = "measured" },
+  { chip = "nvidia", vram_mib = 2000, level = "computed" },
+  { chip = "amd", vram_mib = 2000, level = "computed" },
+  { chip = "cpu", cores = 12, level = "measured" },
+]
+
+[[models]]
+id = "parakeet-ultra"
+role = "transcription"
+name = "Parakeet Ultra, Q8"
+licence = "CC-BY-4.0"
+download_gb = 0.7
+engine = "transcription-handy-like"
+uses = { videos = 1, conversation = 1, table = 2 }
+places = [{ chip = "cpu", level = "measured" }]
+
+# --- Translation ----------------------------------------------------------------------------------------------------------
+[[models]]
+id = "qwen4-q4"
+role = "translation"
+name = "Qwen4-35B-A3B, UD-Q4_K_XL"
+licence = "Apache-2.0"
+download_gb = 36.2
+engine = "polystrata"
+uses = { videos = 1, conversation = 1, table = 1 }
+places = [
+  { chip = "nvidia", vram_mib = 9000, ram_gib = 30, total_mib = 15000, level = "computed" },
+  { chip = "amd", vram_mib = 13700, ram_gib = 30, total_mib = 15000, level = "published" },
+]
+
+[[models]]
+id = "qwen3.6-q4"
+role = "translation"
+name = "Qwen3.6-35B-A3B, UD-Q4_K_XL"
+licence = "Apache-2.0"
+download_gb = 22
+engine = "llama.cpp"
+uses = { videos = 2 }
+places = [
+  { chip = "nvidia", vram_mib = 6100, ram_gib = 30, level = "measured" },
+  { chip = "apple", vram_mib = 22000, ram_gib = 30, level = "computed" },
+]
+
+[[models]]
+id = "qwen4-iq2"
+role = "translation"
+name = "Qwen4-35B-A3B, UD-IQ2_XS"
+licence = "Apache-2.0"
+download_gb = 24.5
+engine = "polystrata"
+uses = { conversation = 2, table = 2, videos = 3 }
+places = [
+  { chip = "nvidia", vram_mib = 5800, ram_gib = 30, level = "measured" },
+  { chip = "nvidia", vram_mib = 5800, ram_gib = 15, level = "published" },
+  { chip = "apple", vram_mib = 13600, ram_gib = 24, level = "published" },
+]
+
+[[models]]
+id = "translategemma-4b"
+role = "translation"
+name = "TranslateGemma 4B, Q8"
+licence = "Gemma"
+download_gb = 4.1
+engine = "llama.cpp"
+uses = { conversation = 4, table = 4, videos = 5 }
+places = [
+  { chip = "nvidia", vram_mib = 4600, level = "measured" },
+  { chip = "amd", vram_mib = 4600, level = "computed" },
+  { chip = "apple", vram_mib = 4600, level = "computed" },
+]
+
+[[models]]
+id = "claude"
+role = "translation"
+name = "Claude"
+licence = ""
+download_gb = 0
+engine = "claude"
+online = true
+uses = { videos = 4, conversation = 3, table = 3 }
+places = [{ chip = "cpu", level = "measured" }]
+
+# --- Voice ------------------------------------------------------------------------------------------------------------------
+[[models]]
+id = "omnivoice"
+role = "voice"
+name = "OmniVoice"
+licence = "CC-BY-NC"
+commercial = false
+engine = "brick"
+uses = { videos = 1, conversation = 1, table = 1 }
+places = [
+  { chip = "nvidia", vram_mib = 4300, level = "measured" },
+  { chip = "cpu", level = "measured", only = ["videos"], slow = true },
+]
+
+[[models]]
+id = "pocket-tts"
+role = "voice"
+name = "Pocket TTS"
+licence = "CC-BY-4.0"
+engine = "brick"
+uses = { videos = 2, conversation = 2, table = 2 }
+places = [{ chip = "cpu", level = "measured" }]
+
+# --- Who speaks (Around the table) ----------------------------------------------------------------------------------------------
+[[models]]
+id = "nemotron-3-diarization"
+role = "speakers"
+name = "Nemotron-3-Diarization + WeSpeaker ResNet34"
+licence = "OpenMDW-1.1, CC-BY-4.0"
+engine = "brick"
+uses = { table = 1 }
+places = [
+  { chip = "nvidia", vram_mib = 464, level = "measured" },
+  { chip = "cpu", level = "computed", cores = 12 },
+]
+
+# --- Servers looked for on this machine (setup.py): one already running is used, not installed again -----------------------
+# `probe`: the address asked; any answer means something listens there.
+[[servers]]
+id = "openai-8080"
+name = "llama.cpp / PolyStrata"
+role = "translation"
+url = "http://127.0.0.1:8080"
+probe = "/v1/models"
+
+[[servers]]
+id = "ollama"
+name = "Ollama"
+role = "translation"
+url = "http://127.0.0.1:11434"
+probe = "/v1/models"
+
+[[servers]]
+id = "lm-studio"
+name = "LM Studio"
+role = "translation"
+url = "http://127.0.0.1:1234"
+probe = "/v1/models"
+
+[[servers]]
+id = "transcription-8000"
+name = "transcription-handy-like"
+role = "transcription"
+url = "http://127.0.0.1:8000"
+probe = "/health"
+
+# --- The small models this tool installs by itself (bricks.py) ----------------------------------------------------------------
+# One Python environment of its own, in the folder of the application, for the voices and who speaks; never the one of
+# the service. The versions are the ones the measures above were made with: changed together, and tried, or not at all.
+# The big ones (the translation model, the transcription server) have their own installer: docs/models.md.
+[environment]
+torch = ["torch==2.15.0", "torchaudio==2.11.1"]
+# Where torch comes from, by what the machine has (Windows and Linux; macOS takes it from PyPI): with or without CUDA.
+indexes = { nvidia = "https://download.pytorch.org/whl/cu132", cpu = "https://download.pytorch.org/whl/cpu" }
+torch_gb = { nvidia = 2.2, cpu = 0.2, pypi = 0.1 }
+
+# `settles`: what the settings do with it once installed (bricks.SETTLERS). as = "voice": a voice engine of this `id`
+# and `type` (voices.py), its model the folder downloaded when it has one; `dubs`: its packages hold what a dubbing
+# needs (demucs), so it becomes the voice of the dubbing when none is chosen. as = "speakers": who speaks around a
+# table, its model the folder downloaded and the print of each voice the file.
+# `extras`: packages tried after the others, which the brick can do without: when they do not install on a machine, the
+# brick is installed all the same, without what they give (`gives`, read like a key of `settles`).
+[[bricks]]
+id = "pocket-tts"                       # the id of its model above
+settles = { as = "voice", id = "pocket", type = "pocket" }
+packages = ["pocket-tts==4.0.1", "soundfile==0.14.0", "num2words==0.5.14"]
+packages_gb = 0.1
+# demucs takes the voice out of the sound of a video, for a dubbing; one of its packages (sphn) has no version for Linux
+# on ARM, where Pocket TTS then speaks in the Conversation only.
+extras = [{ gives = "dubs", packages = ["demucs==4.1.0"], gb = 0 }]
+# Its models (about 0.3 GB a language) come at the first sentence of each language. Cloning a voice needs the
+# conditions of kyutai/pocket-tts accepted on Hugging Face; the neutral voice does not.
+
+[[bricks]]
+id = "omnivoice"
+settles = { as = "voice", id = "omnivoice", type = "omnivoice", dubs = true }
+packages = ["omnivoice==0.2.1", "transformers==5.22.2", "demucs==4.1.0", "soundfile==0.14.0", "num2words==0.5.14"]
+packages_gb = 0.4
+hub = [{ repo = "k2-fsa/OmniVoice", revision = "3fc979d1cd72492cd679c5ac2611e0d7ac047ba1", folder = "OmniVoice", gb = 3.3 }]
+
+[[bricks]]
+id = "nemotron-3-diarization"
+settles = { as = "speakers" }
+packages = ["transformers==5.22.2", "librosa==1.0.1", "numpy"]   # librosa: its feature extractor needs it; numpy: at the version of models-constraints.txt
+packages_gb = 0.1
+[[bricks.hub]]
+repo = "nvidia/Nemotron-3-Diarization"
+revision = "52a432672732425e4c19765b9fec9b5810e6f4ba"
+folder = "Nemotron-3-Diarization"
+files = ["model.safetensors", "config.json", "processor_config.json"]
+gb = 0.4
+[[bricks.files]]                        # the print of each voice: WeSpeaker ResNet34, read by the service itself (onnxruntime)
+url = "https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM/resolve/f0c48c298fd835726c27956a5d617bad7115627e/voxceleb_resnet34_LM.onnx"
+name = "voxceleb_resnet34_LM.onnx"
+sha256 = "7bb2f06e9df17cdf1ef14ee8a15ab08ed28e8d0ef5054ee135741560df2ec068"
+gb = 0.03

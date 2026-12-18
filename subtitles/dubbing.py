@@ -1,6 +1,8 @@
-"""AI dubbing: runs `dubbing_worker.py` in the separate environment that holds torch, demucs and OmniVoice.
+"""AI dubbing: runs `dubbing_worker.py` in the separate environment that holds torch, demucs and the voice engine.
 
-`[dubbing]` table of the configuration: `enabled`, `command` (Python interpreter of that environment), `model`, `wsl`
+`[dubbing]` table of the configuration: `enabled`, `command` (Python interpreter of that environment), `type` (the
+voice engine: "omnivoice", or "pocket" on the processor), `model` (OmniVoice), `neutral_voice` (Pocket TTS), `clone`
+(the voices of the video are cloned: only with the agreement of the people heard; otherwise one neutral voice), `wsl`
 (paths translated to /mnt/… when the command goes through WSL). The first line sent to the program is its job as
 JSON; its input then stays open: closing it (cancellation, service shutdown) tells it to stop.
 """
@@ -11,7 +13,7 @@ import subprocess
 from collections import deque
 from pathlib import Path
 
-from . import cancellation, i18n, steps
+from . import cancellation, i18n, steps, voices
 
 WORKER = Path(__file__).with_name("dubbing_worker.py")
 PREFIX = "» "                                   # lines of the program meant for the log
@@ -29,7 +31,28 @@ def is_out_of_memory(text: str) -> bool:
 
 def available(cfg: dict) -> bool:
     d = cfg.get("dubbing") or {}
-    return bool(d.get("enabled") and d.get("command") and d.get("model"))
+    return bool(d.get("enabled") and d.get("command") and (d.get("model") or engine_type(d) in voices.WITHOUT_MODEL))
+
+
+def engine_type(d: dict) -> str:
+    """The type of the voice engine of a `[dubbing]` table (written before the types: an OmniVoice)."""
+    return d.get("type") if d.get("type") in voices.DUBS else "omnivoice"
+
+
+def engine_label(d: dict) -> str:
+    """The name of the voice engine of a `[dubbing]` table, as the page and the title of a dubbed track say it."""
+    return voices.LABELS[engine_type(d)]
+
+
+def on_card(d: dict) -> bool:
+    """The dubbing of this `[dubbing]` table takes the graphics card: an engine made for it, not sent to the processor."""
+    return engine_type(d) in voices.ON_CARD and d.get("device") != "cpu"
+
+
+def clones(d: dict) -> bool:
+    """The voices of the video are cloned: only when `clone` says so (the user has the agreement of the people
+    heard), whatever the engine; otherwise one neutral voice."""
+    return bool(d.get("clone"))
 
 
 def path_for(cfg: dict, p: str | Path) -> str:
@@ -75,8 +98,9 @@ def clear_temporary(work: Path) -> int:
 
 
 def dub(cfg: dict, video: Path, work: Path, source_srt: Path, target_srt: Path, target: str, log=print, cancelled=lambda: False, redo: bool = False,
-        progress=None, phase=None) -> Path:
-    """Makes `dubbing/<target>.m4a` in the working folder (cloned voice mixed with the original background sound) and returns its path."""
+        progress=None, phase=None, clone: bool | None = None) -> Path:
+    """Makes `dubbing/<target>.m4a` in the working folder (the dubbed voice mixed with the original background sound) and returns
+    its path. `clone`: the voices of the video are cloned (what its project says); None: what the `[dubbing]` table says."""
     output = steps.dubbing_file(work, target)
     if output.is_file() and not redo:
         log(i18n.t("log.dub_already_done", lang=target, file=output.name))
@@ -88,10 +112,14 @@ def dub(cfg: dict, video: Path, work: Path, source_srt: Path, target_srt: Path, 
     if redo:
         shutil.rmtree(sentences, ignore_errors=True)       # made again: nothing of the voice before is taken
     conf = cfg["dubbing"]
+    known = voices.SPEAKS.get(engine_type(conf))
+    if known and target not in known:           # said before anything is separated or loaded
+        raise DubbingError(i18n.t("err.dub_language", lang=target, engine=voices.LABELS[engine_type(conf)], known=", ".join(known)))
     c = lambda p: path_for(cfg, p)  # noqa: E731
     job = {"video": c(video), "source_srt": c(source_srt), "target_srt": c(target_srt), "language": target, "output": c(output),
-           "temp_dir": c(output.parent / f"temp-{target}"), "separation_dir": c(output.parent / SEPARATION), "sentences_dir": c(sentences), "model": conf["model"],
-           "steps": int(conf.get("steps", 32)), "device": conf.get("device") or "auto"}
+           "temp_dir": c(output.parent / f"temp-{target}"), "separation_dir": c(output.parent / SEPARATION), "sentences_dir": c(sentences), "model": conf.get("model") or "",
+           "steps": int(conf.get("steps") or 32), "device": conf.get("device") or "auto", "engine": engine_type(conf), "clone": clones(conf) if clone is None else bool(clone),
+           "neutral_voice": conf.get("neutral_voice") or ""}
     try:
         p = subprocess.Popen([*conf["command"], c(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
     except OSError as e:

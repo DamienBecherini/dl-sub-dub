@@ -98,7 +98,7 @@ def test_a_sound_dubbed_gets_its_dubbed_versions_next_to_it(tmp_path, monkeypatc
 def test_a_sound_dubbed_into_one_mka(tmp_path, monkeypatch):
     r, p, res, _ = _sound(tmp_path, monkeypatch, "mka")
     made = []
-    monkeypatch.setattr(muxing, "mux", lambda video, dubbed, target, spoken, subs, log, redo: made.append(dubbed) or steps.mkv_path(video))
+    monkeypatch.setattr(muxing, "mux", lambda video, dubbed, target, spoken, subs, log, redo, **k: made.append(dubbed) or steps.mkv_path(video))
     out = pipeline.dub_and_mux(r, p, res, "mux", log=lambda *_: None, replace=True)
     assert out["mkv"].endswith("Episode.multi.mka") and [c for c, _ in made[0]] == ["en", "de"]
     assert not steps.dubbed_copy(res.video, "en").exists()

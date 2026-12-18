@@ -8,8 +8,9 @@
    shown, not yet usable. */
 /* global loadTranslations, translatePage, I18N */
 import { render, useEffect, useLayoutEffect, useRef, useState } from "/static/vendor/preact-htm.js";
+import { CloneUnlock } from "./cloning.js";
 import { HeaderButtons } from "./header.js";
-import { api, html, languageName, T } from "./lib.js";
+import { api, html, languageName, T, useStore } from "./lib.js";
 import { ModeFrame } from "./modes.js";
 
 const LANGS = ["fr", "en", "es", "de", "it", "pt", "nl", "ar", "zh", "ja", "ru", "pl", "tr", "uk"];
@@ -155,6 +156,7 @@ function Choice({ info, start, error }) {
               <option value="auto">${T("v2.conv.voice_auto", { first: engines[0].name, second: engines[1].name })}</option>
               ${engines.map((e) => html`<option value=${e.id}>${T("v2.conv.voice_only", { name: e.name })}</option>`)}
             </select></label>`}
+        ${voice && engines.length > 0 && html`<${CloneUnlock} engine=${voiceEngine === "auto" ? engines[0].id : voiceEngine} quiet=${true} />`}
         ${voice && info.other_voice === "neutral" && html`
           <label class="check conv-sub"><input type="checkbox" checked=${cloneOther} onChange=${(e) => setCloneOther(e.target.checked)} />
             <span><strong>${T("v2.conv.clone_agreed")}</strong> <span class="help">${T("v2.conv.clone_agreed_help")}</span>
@@ -457,6 +459,7 @@ function Done({ conv, info, again, trashSounds }) {
 }
 
 function App() {
+  useStore();                                         // drawn again when the language changes (header.js)
   const [info, setInfo] = useState(null);
   const [conv, setConv] = useState(null);
   const [screen, setScreen] = useState("choice");

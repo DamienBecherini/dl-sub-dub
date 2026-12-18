@@ -33,6 +33,7 @@ def test_the_setting_and_what_frees_the_card():
     assert gpu.how_to_free(cfg_with(free_gpu={"stop": {"url": "http://127.0.0.1:8300/api/ai/stop"}}), LOCAL) == "hooks"
     assert gpu.how_to_free(cfg_with(), REMOTE) == ""                                     # not on this card
     assert gpu.how_to_free(cfg_with(), {**LOCAL, "supervision": "http://127.0.0.1:8300"}) == "supervision"
+    assert gpu.how_to_free(cfg_with(), {**LOCAL, "command": ["a-model"]}) == "command"
     assert gpu.how_to_free(cfg_with(gpu_sharing="together"), LOCAL) == ""
 
 
@@ -50,6 +51,42 @@ def test_freeing_calls_the_addresses_or_unloads_ollama(monkeypatch):
     calls.clear()
     assert gpu.free(cfg_with(), {**LOCAL, "supervision": "http://127.0.0.1:8300/"}, log=lambda m: None)
     assert calls == [{"url": "http://127.0.0.1:8300/api/ai/stop"}]                     # started again by the next translation
+    calls.clear()
+    assert gpu.free(cfg_with(), {**LOCAL, "supervision": "http://127.0.0.1:8300", "engine": "live"}, log=lambda m: None)
+    assert calls == [{"url": "http://127.0.0.1:8300/api/ai/stop", "body": {"engine": "live"}}]    # that one, not another chosen since
+
+
+def test_freeing_stops_a_model_started_from_here_only(monkeypatch):
+    class Server:
+        def __init__(self, after):
+            self.after, self.stopped = after, 0
+
+        def stop(self):
+            self.stopped += 1
+
+        def state(self):
+            return self.after
+    for after, freed in (("stopped", True), ("ready", False)):                           # ready: started by someone else
+        server = Server(after)
+        monkeypatch.setattr(gpu.local_transcription.LocalServer, "for_engine", classmethod(lambda cls, m, server=server: server))
+        assert gpu.free(cfg_with(), {**LOCAL, "command": ["a-model"]}, log=lambda m: None) is freed
+        assert server.stopped == 1
+
+
+def test_the_voice_of_the_card_steps_aside_for_a_local_model(monkeypatch):
+    card, processor = {"id": "o", "type": "omnivoice", "device": "auto"}, {"id": "p", "type": "pocket", "device": ""}
+    both = [card, processor]
+    monkeypatch.setattr(gpu, "read_memory", lambda: (0, 8151))
+    assert gpu.voices_beside(cfg_with(), LOCAL, both) == [processor]
+    assert gpu.voices_beside(cfg_with(), {"type": "claude"}, both) == both                # the card is free
+    assert gpu.voices_beside(cfg_with(), REMOTE, both) == both
+    assert gpu.voices_beside(cfg_with(), LOCAL, [card]) == [card]                         # nothing else to speak with
+    assert gpu.voices_beside(cfg_with(gpu_sharing="together"), LOCAL, both) == both
+    monkeypatch.setattr(gpu, "read_memory", lambda: (0, 24564))                           # a large card holds both
+    assert gpu.voices_beside(cfg_with(), LOCAL, both) == both
+    assert gpu.voices_beside(cfg_with(gpu_sharing="one_at_a_time"), LOCAL, both) == [processor]
+    monkeypatch.setattr(gpu, "read_memory", lambda: None)                                 # no NVIDIA card: nothing known
+    assert gpu.voices_beside(cfg_with(), LOCAL, both) == both
 
 
 def test_a_full_card_is_said_clearly():

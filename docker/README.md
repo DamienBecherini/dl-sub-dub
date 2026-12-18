@@ -23,6 +23,16 @@ docker compose up -d --build                                   # or: docker comp
 - **`names`** in the settings is the name the phone opens: with Tailscale, `<TS_HOSTNAME>.<your network>.ts.net`
   (shown in the admin console of Tailscale, where HTTPS certificates must be switched on); with your proxy, the name
   it serves. With your proxy, **`proxies`** is the address the service sees it come from.
+- **The port, with your proxy** (`compose.proxy.yaml`): it is published on this machine only (`127.0.0.1:4420`), for
+  a proxy that runs here too. For a proxy on another machine, set `CONVERSATION_BIND` in `.env` to the address of this
+  machine on the network the proxy comes through, **and close the port to every other machine with the firewall of
+  this one**. The service lets a request in when it comes from the address of `proxies` and carries the user the proxy
+  signed in (`Remote-User`): it believes that header from that address alone, and cannot check more. Behind Docker,
+  the address it sees is not always the caller's: with Docker Desktop, rootless Docker, or a proxy on the same machine,
+  every request comes from the address of Docker's own network, so anyone who reaches the port counts as the proxy.
+  Published on `0.0.0.0` without a firewall, any machine of the network would open the page by sending that header
+  itself. Check it: from another machine than the proxy, `curl -si -H "Remote-User: me" http://<this machine>:4420/`
+  must not answer.
 - **The transcription server**: its address in the settings, or `COMPOSE_PROFILES=transcription` in `.env` to run
   [transcription-handy-like](https://github.com/DamienBecherini/transcription-handy-like) here too, from its
   repository cloned beside this one.
@@ -44,6 +54,10 @@ In November 2026, with Docker 29 and Compose 5:
   the proxy with its signed-in user, refused without one, under another name or from another site, the settings
   answering 404.
 - The image built without and with the voice; the service running as the account of the host.
+- **In December 2026** (Docker Desktop on Windows), once the packages of the voice came at the versions of the
+  installer and the port of `compose.proxy.yaml` was published on `127.0.0.1`: the image built again without and with
+  the voice (0.9 and 2.5 GB), Pocket TTS saying a sentence inside it, the service healthy and answering on
+  `127.0.0.1`, refusing a caller that is not the proxy. No conversation from a phone was made again.
 
 Not tried: `compose.proxy.yaml` behind a real proxy and from a phone (the same service installed by hand was:
 docs/phone.md), the `transcription` profile, an iPhone.

@@ -9,6 +9,7 @@ from .live import Listenings
 from .live_window import Overlay
 from .manager import Manager
 from .playlist import PlaylistDownload
+from .table import Tables
 from .transcript_jobs import Jobs
 
 manager = Manager()
@@ -32,13 +33,14 @@ def page_activity() -> str:
 transcript_jobs = Jobs(manager.queue, page_busy, page_activity, manager.remaining_s)
 conversations = Conversations()        # the Conversation tab (one at a time)
 listenings = Listenings()              # the Video calls and listening tab (one at a time)
+tables = Tables()                      # the Around the table tab (one at a time)
 overlay = Overlay()                    # its subtitles on top, a window of their own (one at a time)
 
 
 def busy() -> bool:
     """Work in progress, the page's or another program's, or a turn of a conversation being translated (the service
     must not stop under it), or a listening going on."""
-    return page_busy() or transcript_jobs.busy() or conversations.busy() or listenings.busy()
+    return page_busy() or transcript_jobs.busy() or conversations.busy() or listenings.busy() or tables.busy()
 
 
 def activity() -> str:

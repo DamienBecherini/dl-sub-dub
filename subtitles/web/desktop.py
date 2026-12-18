@@ -2,13 +2,12 @@
 (PowerShell on Windows, osascript on macOS, zenity or kdialog elsewhere), a folder shown in the file manager, a
 video played in the default player."""
 import os
-import shutil
 import subprocess
 import sys
 import threading
 from pathlib import Path
 
-from .. import i18n
+from .. import i18n, programs
 from .router import RequestError
 
 
@@ -43,7 +42,7 @@ _MAC_SCRIPT_MULTI = ("on run argv\n"
                      "end run")
 
 
-def dialog_command(kind: str, start: str = "", platform: str = sys.platform, find=shutil.which) -> list[str] | None:
+def dialog_command(kind: str, start: str = "", platform: str = sys.platform, find=programs.which) -> list[str] | None:
     """Dialog box outside Windows: osascript on macOS, zenity or kdialog elsewhere; None if none is installed."""
     title, pattern = i18n.t(_TITLES.get(kind, "dialog.output_folder")), _PATTERNS.get(kind)
     if pattern:

@@ -14,6 +14,19 @@ __pycache__/
 *.mp3
 *.wav
 tests/failures.log
+# Models, prints of voices and settings: never in the repository (a model is gigabytes, a print of a voice is someone's)
+*.safetensors
+*.onnx
+*.gguf
+*.pt
+*.pth
+*.npy
+*.npz
+# Keys and settings of the one who runs it
+.env
+.env.*
+!.env.example
+config.json
 # The container (docker/): the key and the data of the one who runs it
 docker/.env
 docker/data/

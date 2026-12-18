@@ -13,13 +13,12 @@ import json
 import logging
 import os
 import re
-import shutil
 import subprocess
 import threading
 from collections import deque
 from pathlib import Path
 
-from .. import cancellation, source, ytdlp
+from .. import cancellation, programs, source, ytdlp
 from ..web import dlprogress
 from .errors import Cancelled, TranscriptError
 
@@ -41,7 +40,7 @@ def _lower_priority() -> tuple[list[str], dict]:
     """What starts a program with a lower priority: a prefix of the command, options of Popen."""
     if os.name == "nt":
         return [], {"creationflags": subprocess.BELOW_NORMAL_PRIORITY_CLASS}
-    nice = shutil.which("nice")
+    nice = programs.which("nice")
     return ([nice, "-n", "10"] if nice else []), {}
 
 

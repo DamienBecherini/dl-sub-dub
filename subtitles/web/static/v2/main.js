@@ -41,13 +41,6 @@ async function run() {
   if (p) update({ project: p });
 }
 
-function newProject() {
-  const s = getState();
-  update({ stages: { download: true, subtitles: true, dubbing: !!s.config?.projects?.dubbing } });   // Settings, New projects
-  update({ projectId: null, project: null, selection: [], pending: [], title: "", adding: null, location: { base: "", named: null }, editProject: false,
-           notes: [], error: "" });
-}
-
 /* A project where nothing ticked is left to do (every box unticked, or the steps ticked all done or already at work,
    a video run from its line): Run would start nothing and stop at once, so it says so and waits for a box. */
 const nothingToRun = (s) => !!s.project && !s.project.rules.run.open.length && !s.project.rules.run.resume;
@@ -127,7 +120,6 @@ function App() {
       <h1>${T("ui.title")}</h1>
       ${p && html`<span class="project-title">${p.title || p.root}</span>`}
       <span class="spacer"></span>
-      ${s.projectId && html`<button type="button" class="secondary small" onClick=${newProject}>${T("v2.project.new")}</button>`}
       <${HeaderButtons} notify=${s.config?.web?.notify_button !== false} feedback=${s.config?.web?.feedback_button !== false} />
     </header>
     <main>
@@ -135,7 +127,7 @@ function App() {
       ${s.busy && html`<p class="busy">${s.busy}</p>`}
       <p class="visually-hidden" role="alert">${s.error || ""}</p>
       <p class="visually-hidden" role="status">${s.busy || ""}</p>
-      ${p ? html`<${AgentBand} /><${YtdlpNotice} items=${items} /><${WorkshopScreen} s=${s} items=${items} />` : html`
+      ${p ? html`<${AgentBand} /><${YtdlpNotice} items=${items} hold=${p.ytdlp_hold} /><${WorkshopScreen} s=${s} items=${items} />` : html`
         <${ModeFrame} active="files">
           <${AgentBand} />
           <${YtdlpNotice} items=${items} />

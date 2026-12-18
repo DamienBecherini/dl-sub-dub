@@ -148,9 +148,10 @@ def test_download_settings_become_ytdlp_options(tmp_path):
                                                            "merge_format": "mp4", "retries": 10, "extra_args": ["--cookies-from-browser", "firefox"]}}
     c = source.ytdlp_command(cfg)
     assert c[:2] == ["wsl", "yt-dlp"] and c[-2:] == ["--cookies-from-browser", "firefox"]
-    assert c[c.index("-f") + 1] == "bv*[height<=1080]+ba[abr<=128]/bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b"
+    assert c[c.index("-f") + 1] == ("bv*[height<=1080]+ba[abr<=128][format_note*=original]/bv*[height<=1080]+ba[format_note*=original]"
+                                     "/bv*[height<=1080]+ba[abr<=128]/bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b")
     assert c[c.index("--merge-output-format") + 1] == "mp4" and "--fragment-retries" in c
-    assert source.ytdlp_format() == "bv*+ba/b"
-    assert source.ytdlp_command({"output_dir": "x"}) == ["yt-dlp", "-f", "bv*+ba/b", "--embed-metadata"]
+    assert source.ytdlp_format() == "bv*+ba[format_note*=original]/bv*+ba/b"
+    assert source.ytdlp_command({"output_dir": "x"}) == ["yt-dlp", "-f", "bv*+ba[format_note*=original]/bv*+ba/b", "--embed-metadata"]
     assert source.download_dir(cfg) == tmp_path / "out"
     assert source.download_dir({**cfg, "youtube": {"download_dir": str(tmp_path / "dl")}}, "page") == tmp_path / "dl"

@@ -10,6 +10,7 @@ One at a time: before the dubbing phase of a project, the card is freed, in this
   the service that runs the model); the start is called again once the dubbing of the project is over;
 - the `supervision` of the translator (the service that starts the local model when a translation needs it, see
   translation.OpenAI): its model is stopped, and the next translation starts it again by itself;
+- a translator started from here by its `command`: stopped, and started again in the same way;
 - Ollama: its model is unloaded (`keep_alive: 0`) and comes back by itself at the next request;
 - otherwise the project waits, and the page asks to stop the translation model, then to continue.
 
@@ -28,10 +29,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import dubbing, i18n, source, translation
+from . import advice, dubbing, i18n, local_transcription, programs, source, translation, voices
 
 MODES = ("auto", "together", "one_at_a_time")
 MARGIN_MIB = 512
+BOTH_MIB = advice.known()["together_mib"]       # the card that holds a translation model and a voice (models.toml; `gpu_sharing`: the last word)
 OLLAMA_PORT = 11434
 SAMPLE_S = 20
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "0.0.0.0"}
@@ -46,7 +48,7 @@ SENTENCES = {"fr": "Ceci est un court essai pour mesurer la mémoire de la carte
 def sharing(cfg: dict) -> str:
     """"together" or "one_at_a_time", from the setting (auto: the test, otherwise one at a time)."""
     d = cfg.get("dubbing") or {}
-    if d.get("device") == "cpu":
+    if not dubbing.on_card(d):
         return "together"                      # the dubbing on the processor leaves the card to the translation model
     mode = d.get("gpu_sharing") if d.get("gpu_sharing") in MODES else "auto"
     if mode != "auto":
@@ -68,14 +70,31 @@ def is_ollama(translator: dict) -> bool:
 
 
 def how_to_free(cfg: dict, translator: dict | None) -> str:
-    """"" (nothing to free), "hooks" (free_gpu), "supervision", "ollama" or "ask" (the user stops the model)."""
+    """"" (nothing to free), "hooks" (free_gpu), "supervision", "command", "ollama" or "ask" (the user stops the model)."""
     if sharing(cfg) != "one_at_a_time" or not is_local(translator):
         return ""
     if ((cfg.get("dubbing") or {}).get("free_gpu") or {}).get("stop"):
         return "hooks"
     if translator.get("supervision"):
         return "supervision"
+    if translator.get("command"):
+        return "command"
     return "ollama" if is_ollama(translator) else "ask"
+
+
+def voices_beside(cfg: dict, translator: dict | None, chain: list[dict]) -> list[dict]:
+    """The voice engines of a live tab that may run while `translator` does: not the one of the card when a local model
+    takes it (they would overflow into the RAM, both slow), if another engine can speak instead."""
+    if not is_local(translator):
+        return chain
+    others = [e for e in chain if not voices.on_card(e)]
+    if not others or others == chain or sharing(cfg) == "together":
+        return chain
+    if (cfg.get("dubbing") or {}).get("gpu_sharing") != "one_at_a_time":
+        memory = read_memory()
+        if not memory or memory[1] >= BOTH_MIB:
+            return chain
+    return others
 
 
 def _post(call: dict, timeout: float = 30) -> None:
@@ -97,8 +116,16 @@ def free(cfg: dict, translator: dict, log=print) -> bool:
             log(i18n.t("log.gpu_freed", name=translator.get("name") or translator.get("id")))
             return True
         if way == "supervision":
-            _post({"url": str(translator["supervision"]).rstrip("/") + "/api/ai/stop"}, timeout=60)
+            own = {"body": {"engine": translator["engine"]}} if translator.get("engine") else {}
+            _post({"url": str(translator["supervision"]).rstrip("/") + "/api/ai/stop", **own}, timeout=60)
             time.sleep(3)
+            log(i18n.t("log.gpu_freed", name=translator.get("name") or translator.get("id")))
+            return True
+        if way == "command":
+            server = local_transcription.LocalServer.for_engine(translator)
+            server.stop()
+            if server.state() != "stopped":
+                return False                                # started by someone else: the user stops it
             log(i18n.t("log.gpu_freed", name=translator.get("name") or translator.get("id")))
             return True
         if way == "ollama":
@@ -145,7 +172,7 @@ def free_mb() -> int | None:
 
 def read_memory() -> tuple[int, int] | None:
     """(used, total) MiB of the first NVIDIA card, or None (no nvidia-smi, another card)."""
-    smi = shutil.which("nvidia-smi")
+    smi = programs.which("nvidia-smi")
     if not smi:
         return None
     try:

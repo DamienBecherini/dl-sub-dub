@@ -10,7 +10,7 @@ pas fournir seule :
 |---|---|---|
 | Entendre l'application de réunion (Zoom, Teams…) | Une bibliothèque Python qui écoute le son de l'ordinateur : **SoundCard** | La source est le son de l'ordinateur |
 | Envoyer la voix traduite à la réunion comme un micro | Un câble audio virtuel : **VB-CABLE** (Windows) | Votre voix traduite est envoyée aux autres |
-| Montrer vos paroles traduites sur votre webcam | **OBS Studio** et sa caméra virtuelle | Les autres lisent vos sous-titres |
+| Montrer vos paroles traduites sur votre webcam | **OBS Studio** et sa caméra virtuelle | Les autres lisent vos sous-titres (pas encore : la page de sous-titres reste à venir, section 3) |
 | Empêcher votre micro de capter la voix traduite des autres | **Un casque** | Toujours, en visio |
 | Entendre leur traduction dans votre casque, la visio baissée pendant ce temps | **soxr** (dans `pip install ".[live]"` ; rééchantillonne la voix jouée, pour la retirer de ce qui est écouté) et **pycaw** (Windows seulement, dans `.[live]` ; baisse le volume de chaque application). Sous Windows 10 version 2004 ou plus récent, la sortie par défaut est écoutée sans le son du service (comtypes, dans `.[live]`) : les effets du casque n'y font rien. Essayé sous Windows seulement : pas sous macOS ni Linux, où la visio n'est pas baissée | Vous cochez « Dire leur traduction dans votre casque » |
 | Voir les sous-titres par-dessus la visio, en transparence | **Qt** (PySide6-Essentials, LGPL, environ 80 Mo) : `pip install ".[overlay]"` | Vous utilisez « Sous-titres par-dessus » (sinon une fenêtre du navigateur, opaque) |
@@ -105,4 +105,3 @@ OBS ne crée pas de micro virtuel sous Windows : la voix traduite passe par le c
 ## 4. Un casque
 
 Sans casque, votre micro capte la voix des autres sur vos haut-parleurs, et l'outil la transcrirait comme la vôtre.
-L'écoute d'un onglet du navigateur seule n'a pas besoin de casque.

@@ -147,7 +147,7 @@ def test_routes_of_a_line(g, tmp_path, monkeypatch):
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
 
     def call(path, body):
-        req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST")
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST", headers={"Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=10) as r:
                 return r.status, json.loads(r.read())

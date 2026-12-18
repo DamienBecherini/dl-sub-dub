@@ -24,7 +24,7 @@ def ready(run: ProjectRun, wait: bool) -> bool:
     if run.card.released:
         return True
     try:
-        cfg = config.load()
+        cfg = run.dubbing_config()                      # its own engine: one on the processor needs no card
     except config.ConfigError:
         return True
     translator = _translator(run, cfg)

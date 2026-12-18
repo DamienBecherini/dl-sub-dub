@@ -198,6 +198,10 @@ def test_a_project_is_found_again_after_the_service_restarted(page, studio):
 def test_the_settings_are_changed_on_their_page(page, studio):
     def saved():
         return json.loads(config.USER_FILE.read_text(encoding="utf-8"))
+    given = saved()
+    hidden = {"command": ["a-model", "--port", "1"], "cwd": "D:/models", "extra": {"reasoning_effort": "none"}, "engine": "qwen4"}
+    given["translators"][0].update(hidden)                              # what the page does not show
+    config.USER_FILE.write_text(json.dumps(given), encoding="utf-8")
     page.goto(studio.url + "/settings")
     page.get_by_text("Transcription", exact=True).first.click()
     name = page.get_by_label("Nom", exact=True).locator("visible=true").first
@@ -207,6 +211,7 @@ def test_the_settings_are_changed_on_their_page(page, studio):
     until(page, lambda: saved()["transcriptions"][0]["name"] == "Serveur du salon", "the name of the server saved")
     assert saved()["active_translator"] == "local" and [t["id"] for t in saved()["translators"]] == ["local", "claude", "none"]   # the rest kept
     assert saved()["translators"][1]["key"] == "env:ANTHROPIC_API_KEY"                  # a key stays a reference
+    assert {k: saved()["translators"][0].get(k) for k in hidden} == hidden
 
 
 def test_the_settings_of_the_conversation_and_of_the_video_calls_say_what_is_kept(page, studio):
@@ -217,3 +222,71 @@ def test_the_settings_of_the_conversation_and_of_the_video_calls_say_what_is_kep
     assert page.locator("#btn-conv-sounds-trash").is_hidden() and page.get_by_text("Les sons de toutes les conversations").is_hidden()
     page.goto(studio.url + "/settings#live")
     page.get_by_text("Le son d'une écoute n'est pas gardé").wait_for()
+
+
+# --- the voice of a dubbing: neutral, or the voices of the video cloned with the agreement of the people heard ---
+def test_the_voices_are_cloned_only_for_a_project_that_says_the_people_agree(page, studio):
+    video = studio.video()
+    cfg = json.loads(config.USER_FILE.read_text(encoding="utf-8"))
+    studio.settings(dubbing={**cfg["dubbing"], "enabled": True})
+    run = studio.project(video, stages=(Stage.SUBTITLES, Stage.DUBBING), stop="dubbing")
+    opened(page, studio, run)
+    page.locator(".kind.voice-neutral").get_by_text("voix neutre", exact=True).wait_for()      # said on its line before anything is run
+    box = page.get_by_label("Cloner les voix d'origine")
+    assert box.is_visible() and page.locator(".ps-more").count() == 0    # in sight, the settings of the project folded
+    assert not box.is_checked() and page.get_by_label("Cloner les voix d'origine").count() == 1      # one box, not one more in the folded settings
+    box.click()                                                         # the service answers, then the box shows ticked
+    page.locator(".kind.voice-cloned").get_by_text("voix clonée", exact=True).wait_for()
+    assert box.is_checked() and run.options.get("clone") is True
+    assert page.locator(".clone-unlock").count() == 0                   # an OmniVoice: nothing to accept on Hugging Face
+    page.locator(".run-main").click()
+    state_is(page, "done")
+    assert studio.dubbed == [("Episode 1.mp4", "fr")] and studio.cloned == [True]
+
+
+def test_a_video_dubbed_without_the_agreement_gets_a_neutral_voice(page, studio):
+    video = studio.video()
+    cfg = json.loads(config.USER_FILE.read_text(encoding="utf-8"))
+    studio.settings(dubbing={**cfg["dubbing"], "enabled": True})
+    run = studio.project(video, stages=(Stage.SUBTITLES, Stage.DUBBING), stop="dubbing")
+    opened(page, studio, run)
+    page.locator(".run-main").click()
+    state_is(page, "done")
+    assert studio.cloned == [False]
+
+
+def test_pocket_tts_says_what_its_cloning_waits_for_and_takes_a_token(page, studio, monkeypatch):
+    from subtitles import hub_access
+    token, asked = "hf_" + "Ab1" * 10, []
+    answers = {"": "signed_out", token: "ready"}
+
+    def probe(engine, given=""):
+        asked.append(given)
+        return {"state": answers.get(given, "bad_token"), "detail": ""}
+    monkeypatch.setattr(hub_access, "probe", probe)
+    monkeypatch.setattr(hub_access, "_known", {})
+    video = studio.video()
+    cfg = json.loads(config.USER_FILE.read_text(encoding="utf-8"))
+    pocket = {"id": "pocket", "type": "pocket", "name": "Pocket TTS", "command": cfg["dubbing"]["command"], "wsl": False}
+    studio.settings(voices=[pocket], dubbing={**cfg["dubbing"], "enabled": True, "engine": "pocket", "type": "pocket", "model": ""})
+    run = studio.project(video, stages=(Stage.SUBTITLES, Stage.DUBBING), stop="dubbing", clone=True)
+    opened(page, studio, run)
+    locked = page.locator(".kind.voice-neutral")                        # asked for, not possible yet: said as it will be
+    locked.get_by_text("voix neutre", exact=True).wait_for()
+    assert "Pocket TTS" in locked.get_attribute("title")
+    block = page.locator(".clone-unlock")                              # under the box, the settings of the project folded
+    block.get_by_text("Pocket TTS ne peut pas encore cloner une voix sur cette machine").wait_for()
+    assert block.get_by_role("link", name="Ouvrir la page des conditions").get_attribute("href") == "https://huggingface.co/kyutai/pocket-tts"
+    assert block.get_by_role("link", name="Créer un jeton de lecture").get_attribute("href") == "https://huggingface.co/settings/tokens"
+    assert "hf auth login" in block.locator("code").inner_text()
+    field = block.get_by_label("Jeton Hugging Face")
+    assert field.get_attribute("type") == "password"
+    field.fill("hf_" + "no0" * 10)
+    block.get_by_role("button", name="Enregistrer le jeton").click()
+    block.get_by_text("Hugging Face a refusé ce jeton").wait_for()
+    field.fill(token)
+    block.get_by_role("button", name="Enregistrer le jeton").click()
+    page.get_by_text("Pocket TTS peut cloner une voix sur cette machine.").wait_for()
+    page.locator(".kind.voice-cloned").get_by_text("voix clonée", exact=True).wait_for()       # its line follows
+    assert block.count() == 0 and asked[-1] == token
+    assert token not in config.USER_FILE.read_text(encoding="utf-8")

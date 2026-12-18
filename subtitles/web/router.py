@@ -28,6 +28,9 @@ class Stream(NamedTuple):
 
 
 ROUTES: list[tuple[str, re.Pattern, Callable]] = []
+# A body read as JSON says it is JSON. A page of another site can only send, without asking first, a form or plain
+# text (or no type at all): refused here, whatever the checks of its origin said before (server.Handler._foreign).
+_JSON = re.compile(r"\s*application/(?:[\w.-]+\+)?json\s*(?:;.*)?", re.IGNORECASE)
 
 
 def _compile(pattern: str) -> re.Pattern:
@@ -82,6 +85,8 @@ class Request:
         if self._body is None:
             if self.length > self.MAX_JSON:
                 raise RequestError(413, i18n.t("err.body_too_large"))
+            if self.length and not _JSON.fullmatch(self.headers.get("Content-Type") or ""):
+                raise RequestError(415, i18n.t("err.body_not_json"))
             body = json.loads(self.read(self.length) or b"{}")
             if not isinstance(body, dict):              # the routes read fields: a list or a number is refused (400)
                 raise ValueError(i18n.t("err.body_not_object"))

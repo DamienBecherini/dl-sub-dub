@@ -5,12 +5,11 @@ import copy
 import json
 import os
 import threading
-import shutil
 import subprocess
 import tomllib
 from pathlib import Path
 
-from . import i18n, voices
+from . import i18n, programs, voices
 
 DEFAULTS_FILE = Path(__file__).resolve().parent / "config.toml"
 
@@ -154,7 +153,7 @@ def resolve_key(reference: str) -> str:
         file, _, name = reference[5:].partition("#")
         if not name:
             raise ConfigError(i18n.t("err.sops_no_name", ref=reference))
-        sops = shutil.which("sops")
+        sops = programs.which("sops")
         if not sops:
             raise ConfigError(i18n.t("err.sops_missing"))
         r = subprocess.run([sops, "-d", "--extract", f'["{name}"]', file], capture_output=True, text=True,

@@ -15,7 +15,7 @@ from collections import ChainMap
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import config, dubbing, estimation, gpu, i18n, muxing, review, steps
+from .. import config, dubbing, estimation, gpu, i18n, review, steps, voices
 from ..project import Event, Item, Project, Stage, StageState, rules, settings, stages, store
 from ..states import RunState, VideoState
 from ..project.choices import stop_for
@@ -70,6 +70,7 @@ class ProjectRun:
         self.after_save = None                 # manager callback (remembers the last project for the next session)
         self.step_of = None                    # manager callback: current step of a task (id → "transcription"…)
         self.progress_of = None                # manager callback: where the download of an item stands (dlprogress)
+        self.hold_of = None                    # manager callback: the downloads held for an old yt-dlp (Fetching.hold), or None
         self.work_of = None                    # manager callback: where the task of an item stands (step, progress, time left)
         self.passes: dict[int, list[tuple[float, float]]] = {}   # phase → [(weight, seconds)] of the processed videos
         self.files_checked = 0.0               # when the files of the videos were last looked for (see check_files)
@@ -129,15 +130,22 @@ class ProjectRun:
                 "review_auto": bool(s["review_auto"]), "spend_agreed": bool(s["spend_agreed"]),
                 "destination": dict(s["destination"]), "audio_text": s["audio_text"] is not False}
 
+    def dubbing_config(self, cfg: dict | None = None) -> dict:
+        """The settings as this project sees them: its own engine for the dubbing, when it chose one (`dub_engine`)."""
+        return voices.with_dubbing(cfg if cfg is not None else config.load(), self.options.get("dub_engine") or "")
+
     def dubbing_settings(self, cfg: dict | None = None) -> dict:
-        """The settings of the Dubbing step: the engine of the configuration (available or not), the dubbed language
-        chosen ("" = the first one translated), the MKV with every track or the dubbed track alone, the MKV in place of
-        the original video."""
+        """The settings of the Dubbing step: its engine (of the project, otherwise of the configuration; available or
+        not) and the ones it can choose, the dubbed language chosen ("" = the first one translated), the MKV with every
+        track or the dubbed track alone, the MKV in place of the original video."""
         try:
-            cfg = cfg if cfg is not None else config.load()
+            base = cfg if cfg is not None else config.load()
+            cfg = self.dubbing_config(base)
             available = dubbing.available(cfg)
         except config.ConfigError:
-            cfg, available = cfg or {}, False
+            base = cfg = cfg or {}
+            available = False
+        default = voices.get(base, voices.roles(base)["dubbing"]) if base else None
         d = cfg.get("dubbing") or {}
         s = self.settings(None, cfg) if cfg else {}
         mkv = s.get("mkv") if s.get("mkv") is not None else self.options.get("stop") != "dubbing"
@@ -151,15 +159,19 @@ class ProjectRun:
                 "test": d.get("gpu_test"), "hooks": bool((d.get("free_gpu") or {}).get("stop")),
                 "wait": self.card.asked}
         return {"available": available, "enabled": bool(d.get("enabled")), "model": d.get("model") or "",
-                "engine": muxing.DUB_ENGINE, "gpu": card,
+                "engine": dubbing.engine_label(d), "gpu": card,
                 "steps": d.get("steps"), "language": (steps.dub_codes(s.get("dub_language")) or [""])[0],
                 "languages": steps.dub_codes(s.get("dub_language")), "mkv": bool(mkv),
-                "replace": bool(s.get("replace")), "audio_output": steps.audio_output(s.get("audio_output"))}
+                "replace": bool(s.get("replace")), "audio_output": steps.audio_output(s.get("audio_output")),
+                "clone": bool(s.get("clone")), "voice": dubbing.engine_type(d), "on_card": dubbing.on_card(d),
+                "engine_id": voices.roles(cfg)["dubbing"] if cfg else "", "own_engine": self.options.get("dub_engine") or "",
+                "default_engine": (default or {}).get("name") or "",
+                "engines": [{"id": e["id"], "name": e["name"], "on_card": voices.on_card(e)} for e in voices.dubbers(base)] if base else []}
 
     def context(self, cfg: dict | None = None) -> rules.Context:
         """What the rules of the project need to know of this run and of this machine (see project/rules.py)."""
         try:
-            cfg = cfg if cfg is not None else config.load()
+            cfg = self.dubbing_config(cfg)
             available, sharing = dubbing.available(cfg), gpu.sharing(cfg)
         except config.ConfigError:
             cfg, available, sharing = cfg or {}, False, ""
@@ -283,6 +295,7 @@ class ProjectRun:
                 "active": list(self.active or self.project.stages), "subtitles": self.subtitle_settings(),
                 "dubbing": self.dubbing_settings(),
                 "items": [rules.item_view(ctx, self.project, i) for i in self.project.items],
+                "ytdlp_hold": self.hold_of() if self.hold_of else None,
                 "downloads": {i.id: d for i in self.project.items if i.state(Stage.DOWNLOAD) == S.RUNNING and self.progress_of
                               and (d := self.progress_of(i.id)) is not None},
                 "work": {i.id: w for i in self.project.items for s in (Stage.SUBTITLES, Stage.DUBBING)

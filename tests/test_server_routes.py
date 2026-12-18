@@ -30,7 +30,7 @@ def base(tmp_path, monkeypatch):
 
 def call(url, method="GET", body=None, raw=None, headers=None):
     data = raw if raw is not None else (None if body is None else json.dumps(body).encode())
-    req = urllib.request.Request(url, data=data, method=method, headers={"X-Language": "fr", **(headers or {})})
+    req = urllib.request.Request(url, data=data, method=method, headers={"X-Language": "fr", "Content-Type": "application/json", **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
             return r.status, r.headers.get("Content-Type"), r.read()
@@ -222,6 +222,9 @@ def test_sec_fetch_site_of_another_site_is_refused(base):
         assert js(url + "/api/config", "PUT", {"x": 1}, headers={"Sec-Fetch-Site": site})[0] == 403, site
         assert js(url + "/api/config", headers={"Sec-Fetch-Site": site, "Sec-Fetch-Mode": "no-cors"})[0] == 403, site
         assert call(url + "/", headers={"Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate"})[0] == 200, site
+        # a hidden frame is a navigation too: the pages only, never the API (a path of that site's choosing would be read)
+        assert js(url + "/api/cleanup?output_dir=%5C%5Cno-such-host.invalid%5Cx", headers={"Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate"})[0] == 403, site
+        assert js(url + "/api/config", headers={"Sec-Fetch-Site": site, "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe"})[0] == 403, site
     assert saved == []
     for site in ("same-origin", "none"):
         assert js(url + "/api/tasks/ab12/cancel", "POST", {}, headers={"Sec-Fetch-Site": site}) == (200, {"ok": False}), site
@@ -233,6 +236,18 @@ def test_a_body_that_is_not_an_object_is_a_bad_request(base):
     for raw in (b"[1, 2]", b"3", b'"text"', b"null"):
         code, d = js(url + "/api/tasks", "POST", raw=raw)
         assert code == 400 and d["error"], raw
+
+
+def test_a_body_read_as_json_says_it_is_json(base):
+    """A page of another site can send, without asking first, a form, plain text or a body without a type: never read as
+    JSON, whatever the checks of its origin said. A client that says JSON (the page, a script, curl -H) is read."""
+    url, _ = base
+    for kind in ("application/x-www-form-urlencoded", "text/plain;charset=UTF-8", "multipart/form-data; boundary=x", "", "application/jsonp", "text/json"):
+        code, d = js(url + "/api/tasks", "POST", raw=b"[1, 2]", headers={"Content-Type": kind})
+        assert code == 415 and "application/json" in d["error"], kind
+    for kind in ("application/json", "application/json; charset=utf-8", "Application/JSON", "application/merge-patch+json"):
+        assert js(url + "/api/tasks", "POST", raw=b"[1, 2]", headers={"Content-Type": kind})[0] == 400, kind     # read, then refused for what it holds
+    assert js(url + "/api/tasks/ab12/cancel", "POST", headers={"Content-Type": "text/plain"}) == (200, {"ok": False})    # no body: nothing to read
 
 
 def test_the_page_itself_and_other_clients_are_accepted(base):
@@ -248,6 +263,12 @@ def test_playlist_routes(base, monkeypatch):
     assert js(url + "/api/playlist/ab12")[0] == 404
     assert js(url + "/api/playlist/ab12/cancel", "POST", {}) == (200, {"ok": True})
     entries = [{"url": "https://v.example/a", "title": "A", "duration": 60}, {"url": "https://v.example/b", "title": "B", "duration": None}]
+    monkeypatch.setattr(video_routes.source, "playlist_info", lambda *_a: {"id": "PL", "title": "Course: 1", "entries": entries, "with_video": False})
+    asked = []
+    for not_an_address in ("--config-locations=//host/x.conf", "", "file.mp4", None, 3):
+        monkeypatch.setattr(video_routes.source, "playlist_info", lambda *_a: asked.append(_a))
+        code, d = js(url + "/api/youtube", "POST", {"url": not_an_address})
+        assert code == 200 and d["ok"] is False and asked == [], not_an_address        # never given to yt-dlp
     monkeypatch.setattr(video_routes.source, "playlist_info", lambda *_a: {"id": "PL", "title": "Course: 1", "entries": entries, "with_video": False})
     code, d = js(url + "/api/youtube", "POST", {"url": "https://v.example/list"})
     assert code == 200 and d["ok"] and "title" not in d

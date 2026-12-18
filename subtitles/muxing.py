@@ -5,12 +5,11 @@ The original video is never modified. The file appears under its final name only
 """
 import json
 import os
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
-from . import folder, i18n, source, space, steps
+from . import folder, i18n, programs, source, space, steps
 
 _CODES3: dict[str, str] = {}
 for _three, _two in folder.LANGUAGE_TAGS.items():
@@ -33,7 +32,7 @@ NATIVE = {"ar": "العربية", "br": "Brezhoneg", "ca": "Català", "cs": "Če
           "hi": "हिन्दी", "hu": "Magyar", "it": "Italiano", "ja": "日本語", "ko": "한국어", "nl": "Nederlands", "no": "Norsk",
           "oc": "Occitan", "pl": "Polski", "pt": "Português", "ro": "Română", "ru": "Русский", "sv": "Svenska", "tr": "Türkçe",
           "uk": "Українська", "zh": "中文"}
-DUB_ENGINE = "OmniVoice"                       # the voice engine the dubbing program runs: said in the title of its tracks
+DUB_ENGINE = "OmniVoice"                       # the voice engine said in the title of a dubbed track when none is given
 
 
 def title(code: str) -> str:
@@ -42,9 +41,9 @@ def title(code: str) -> str:
     return NATIVE.get(base) or i18n.language_name(code)[:1].upper() + i18n.language_name(code)[1:]
 
 
-def dub_title(code: str) -> str:
+def dub_title(code: str, engine: str = DUB_ENGINE) -> str:
     """"English (AI dub: OmniVoice, dl-sub-dub)": in the language of the track when the tool has it, in English otherwise."""
-    return i18n.text_in(str(code).lower().split("-")[0], "mkv.dub_track", lang=title(code), engine=DUB_ENGINE)
+    return i18n.text_in(str(code).lower().split("-")[0], "mkv.dub_track", lang=title(code), engine=engine)
 
 
 def subtitle_title(code: str, spoken: str) -> str:
@@ -98,7 +97,7 @@ def voices_of(dubbed, target: str) -> list[tuple[str, Path]]:
 
 
 def command(ffmpeg: str, video: Path, info: dict, dubbed, target: str, spoken: str, subtitles: list[tuple[str, Path]], output: Path,
-            cover: tuple[Path, str] | None = None) -> list[str]:
+            cover: tuple[Path, str] | None = None, engine: str = DUB_ENGINE) -> list[str]:
     """ffmpeg options. `dubbed`: one audio file in `target`, or [(code, audio file)] (one track each); `subtitles`:
     [(code, .srt file)]; `info`: result of `probe(video)`; `cover`: (picture, type) attached to the MKV.
     The video tracks only, one by one, never the cover: copied as a track of one frame, it makes ffmpeg write the added
@@ -136,7 +135,7 @@ def command(ffmpeg: str, video: Path, info: dict, dubbed, target: str, spoken: s
         cmd += [f"-disposition:a:{i}", "default" if i == 0 else "0"]
     for i, (code, _) in enumerate(voices):
         cmd += [f"-metadata:s:a:{n_a + i}", f"language={code3(code)}", f"-metadata:s:a:{n_a + i}",
-                f"title={dub_title(code)}", f"-disposition:a:{n_a + i}", "0"]
+                f"title={dub_title(code, engine)}", f"-disposition:a:{n_a + i}", "0"]
     for i, (code, _) in enumerate(subtitles):
         cmd += [f"-metadata:s:s:{n_s + i}", f"language={code3(code)}", f"-metadata:s:s:{n_s + i}", f"title={subtitle_title(code, spoken)}", f"-disposition:s:{n_s + i}", "0"]
     if cover:
@@ -167,7 +166,7 @@ def to_trash(file: Path) -> bool:
                       + ("DeleteDirectory" if file.is_dir() else "DeleteFile") + "($env:TRASH_FILE, 'OnlyErrorDialogs', 'SendToRecycleBin')")
             subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], env={**os.environ, "TRASH_FILE": str(file)},
                            capture_output=True, timeout=600, check=True)
-        elif shutil.which("gio"):
+        elif programs.which("gio"):
             subprocess.run(["gio", "trash", str(file)], capture_output=True, timeout=600, check=True)
         else:
             return False
@@ -193,7 +192,8 @@ def replace_original(video: Path, mkv: Path, added: int, log=print) -> Path:
     return final
 
 
-def mux(video: Path, dubbed, target: str, spoken: str, subtitles: list[tuple[str, Path]], log=print, redo: bool = False) -> Path:
+def mux(video: Path, dubbed, target: str, spoken: str, subtitles: list[tuple[str, Path]], log=print, redo: bool = False,
+        engine: str = DUB_ENGINE) -> Path:
     """`dubbed`: one audio file in `target`, or [(code, audio file)]."""
     voices = voices_of(dubbed, target)
     video = Path(video)
@@ -207,7 +207,7 @@ def mux(video: Path, dubbed, target: str, spoken: str, subtitles: list[tuple[str
     with tempfile.TemporaryDirectory(prefix="dsd-cover-") as tmp:
         cover = cover_of(video, info, Path(tmp))
         try:
-            r = subprocess.run(command(source.tool("ffmpeg"), video, info, dubbed, target, spoken, subtitles, partial, cover),
+            r = subprocess.run(command(source.tool("ffmpeg"), video, info, dubbed, target, spoken, subtitles, partial, cover, engine),
                                capture_output=True, text=True, encoding="utf-8", errors="replace")
             if r.returncode:
                 raise MuxError(f"ffmpeg : {r.stderr[-400:]}")

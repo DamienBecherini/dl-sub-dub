@@ -10,7 +10,7 @@ cannot provide by itself:
 |---|---|---|
 | Hear the meeting app (Zoom, Teams…) | A Python library that listens to the sound of the computer: **SoundCard** | The source is the sound of the computer |
 | Send the translated voice to the meeting as a microphone | A virtual audio cable: **VB-CABLE** (Windows) | Your translated voice is sent to the others |
-| Show your translated words on your webcam | **OBS Studio** and its virtual camera | The others read your subtitles |
+| Show your translated words on your webcam | **OBS Studio** and its virtual camera | The others read your subtitles (not yet: the subtitle page is still to come, section 3) |
 | Keep the translated voice of the others out of your microphone | **A headset** | Always, in a video call |
 | Hear their translation in your headset, the video call lowered meanwhile | **soxr** (in `pip install ".[live]"`; resamples the voice played, to take it out of what is listened to) and **pycaw** (Windows only, in `.[live]`; lowers the volume of each application). On Windows 10 version 2004 or later, the default output is listened to without the service's own sound (comtypes, in `.[live]`): the effects of the headset do not matter. Tried on Windows only: not on macOS nor Linux, where the video call is not lowered | You tick « Say their translation in your headset » |
 | See the subtitles over the video call, seen through | **Qt** (PySide6-Essentials, LGPL, about 80 MB): `pip install ".[overlay]"` | You use « Subtitles on top » (otherwise an opaque window of the browser) |
@@ -103,4 +103,4 @@ OBS does not create a virtual microphone on Windows: the translated voice goes t
 ## 4. A headset
 
 Without one, your microphone picks up the voice of the others from your speakers, and the tool would transcribe it as
-yours. Listening to a tab of the browser alone needs no headset.
+yours.

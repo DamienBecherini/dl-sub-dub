@@ -4,12 +4,16 @@ proposals, the cost of the translation)."""
 import io
 import json
 import urllib.error
+from types import SimpleNamespace
 
 import pytest
 
 from subtitles import config, corrections, estimation, pipeline, review, segmentation, steps, translation
 from subtitles.states import TaskState
+from subtitles.web import service
 from subtitles.web.manager import Manager
+from subtitles.web.router import RequestError
+from subtitles.web.routes import projects as project_routes
 from subtitles.web.tasks import TaskQueue
 from helpers import Run
 
@@ -305,7 +309,7 @@ class Program:
 
 
 def claude_code(monkeypatch, program, found="/bin/claude"):
-    monkeypatch.setattr(translation.shutil, "which", lambda name: found)
+    monkeypatch.setattr(translation.programs, "which", lambda name: found)
     monkeypatch.setattr(translation.subprocess, "run", program.run)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "would-be-billed")
     monkeypatch.setenv("CLAUDE_CODE_USE_BEDROCK", "1")
@@ -711,3 +715,24 @@ def test_a_translation_of_an_earlier_version_follows_the_fixes_decided_after_it(
     fr = json.loads(pipeline.translation_file(work, "fr").read_text(encoding="utf-8"))
     assert fr[0] == "FR We met Peter in the laboratory." and fr[1:] == old[1:]
     assert pipeline.remaining_languages(pipeline.prepare(r, log=lambda _m: None), ["fr"]) == []    # its originals are kept now
+
+
+def test_the_language_asked_is_a_plain_code(monkeypatch, tmp_path):
+    """?language= names the file of the translation kept: anything else than a code is refused before a file is read
+    (it would be one outside the folder of the video)."""
+    g, run, work, item = a_project(monkeypatch, tmp_path)
+    monkeypatch.setattr(service, "manager", g)
+    lines = ["Un.", "Deux.", "Trois.", "Quatre."]
+    pipeline.translation_file(work, "fr").write_text(json.dumps(lines), encoding="utf-8")
+    (work.parent / "outside.json").write_text(json.dumps(lines), encoding="utf-8")
+
+    def ask(language):
+        return project_routes.item_subtitles(SimpleNamespace(arg=lambda name, default=None: language), "L", item)
+    assert ask("FR")[1]["lines"][0]["translation"] == "Un." and ask("")[1]["language"] == ask(None)[1]["language"]
+    for bad in ("x/../../outside", "x\\..\\..\\outside", "../outside", "fr.json", "fr en", "f" * 40):
+        with pytest.raises(RequestError) as refused:
+            ask(bad)
+        assert refused.value.code == 400, bad
+    with pytest.raises(RequestError) as none_kept:
+        ask("pt-BR")
+    assert none_kept.value.code == 409

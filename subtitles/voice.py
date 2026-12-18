@@ -12,11 +12,11 @@ import subprocess
 import threading
 from pathlib import Path
 
-from .. import dubbing, voices
+from . import dubbing, voices
 
 log = logging.getLogger("subtitles.web")
 
-WORKER = Path(__file__).resolve().parent.parent / "voice_worker.py"
+WORKER = Path(__file__).resolve().parent / "voice_worker.py"
 PREFIX = "» "
 READY_TIMEOUT_S = 180                     # WSL started, the model loaded (about 15 s; a first download is longer)
 SENTENCE_TIMEOUT_S = 90

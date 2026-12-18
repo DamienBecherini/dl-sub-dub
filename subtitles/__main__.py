@@ -89,6 +89,8 @@ def main(argv=None) -> int:
     p.add_argument("--project-dir", help=i18n.t("cli.project_dir"))
     p.add_argument("--name", help=i18n.t("cli.name"))
     p.add_argument("--no-mkv", action="store_true", help=i18n.t("cli.no_mkv"))
+    p.add_argument("--clone-voices", action="store_true", help=i18n.t("cli.clone_voices"))
+    p.add_argument("--dub-engine", help=i18n.t("cli.dub_engine"))
     p.add_argument("--order", choices=["steps", "videos"], help=i18n.t("cli.order"))
     a = p.parse_args(argv)
 
@@ -114,7 +116,7 @@ def main(argv=None) -> int:
             return project_cli.run(a.source, stages, cfg, log, project_dir=a.project_dir, name=a.name, transcription=a.transcription,
                                    translator=a.translator, spoken_language=a.language,
                                    languages=a.languages.split(",") if a.languages else None, mkv=False if a.no_mkv else None,
-                                   order=a.order)
+                                   order=a.order, clone=a.clone_voices, dub_engine=a.dub_engine or "")
         if len(a.source) > 1 or source.is_address_file(a.source[0]):     # a list of addresses: one project
             many = len(a.source) > 1
             urls = a.source if many else source.read_addresses(a.source[0])

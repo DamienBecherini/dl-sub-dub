@@ -23,8 +23,7 @@ import threading
 import time
 from pathlib import Path
 
-from .. import live_audio
-from . import voice
+from .. import hub_access, i18n, live_audio, voice
 
 log = logging.getLogger("subtitles.web")
 
@@ -66,6 +65,17 @@ class Reference:
             return self.best, self.version
 
 
+class Recorded(Reference):
+    """A recording made beforehand (`path`, saying `said`): the voice is always cloned from it, whatever is said since."""
+
+    def __init__(self, path: Path, said: str = ""):
+        super().__init__()
+        self.path, self.said = path, said
+
+    def remember(self, samples, said: str):
+        pass
+
+
 # Behind: a sentence whose voice would start more than CALM_S after its end is said faster, SPEED_PER_S more for each
 # second more, up to MAX_SPEED. They spoke without a pause and the French is longer than their English: each voice
 # waited for the one before, 7.5 to 11 s behind, and never caught up (28/11/2026).
@@ -105,7 +115,7 @@ class Speaker:
         self.played: deque = deque(maxlen=100)            # (start, end) of the sentences said, time.time()
         self.playing_since: float | None = None
         self.who, self.clone, self.remover, self.ducker = who, clone, remover, ducker
-        self.name = "me" if who == "me" else "other" if clone else "neutral"      # the voice asked of the engine
+        self.name = who                                   # the voice asked of the engine when it is cloned
         self.work = Path(tempfile.mkdtemp(prefix=f"dsd-live-{who}-"))
         self.voice = engine                               # its model loads while the first sentences are said
         self.reference = reference or Reference()
@@ -125,14 +135,25 @@ class Speaker:
         for w in self.voice.workers:
             w.ready.wait(voice.READY_TIMEOUT_S)
         self.tell()
+        self._warm()
+
+    def use(self, clone: bool):
+        """The voice changed while it runs, from the next sentence made on: the speaker's own, or the neutral one."""
+        if clone != self.clone:
+            self.clone = clone
+            threading.Thread(target=self._warm, daemon=True, name=f"live-voice-{self.who}-warm").start()
+
+    def _warm(self):
+        # a recorded voice is there already: its print is made now, not at the first sentence
+        name, ref = (self.name, self._reference()) if self.clone and isinstance(self.reference, Recorded) else ("neutral", (None, ""))
         warmed = self.voice.__dict__.setdefault("warmed", set())
-        if self.voice.state != "ready" or not self.language or self.language in warmed:
+        if self.voice.state != "ready" or not self.language or (self.language, name) in warmed:
             return
         if not self.to_make.empty() or self.voice.busy:   # a real sentence waits: it warms it up (the sentence not
             return                                        # played made it 6 s later, 28/11/2026)
-        warmed.add(self.language)
+        warmed.add((self.language, name))
         began = time.time()
-        answer = self.voice.say(WARM_TEXT.get(self.language, "OK."), self.language, "neutral", None, "", self.work / "warm.wav")
+        answer = self.voice.say(WARM_TEXT.get(self.language, "OK."), self.language, name, *ref, self.work / "warm.wav")
         log.info("live: the voice warmed up in %s (%.1f s): %s", self.language, time.time() - began,
                  "ok" if answer.get("ok") else answer.get("error"))
 
@@ -151,6 +172,8 @@ class Speaker:
 
     def _reference(self) -> tuple[Path, str] | None:
         """The recording the voice is cloned from, written for the engine when it changed."""
+        if isinstance(self.reference, Recorded):
+            return self.reference.path, self.reference.said
         best, version = self.reference.get()
         if best is None:
             return None
@@ -165,6 +188,15 @@ class Speaker:
         line["voice"] = "making"
         self.to_make.put(line)
         self.tell()
+
+    def again(self, line: dict) -> bool:
+        """A sentence already said, said once more. → False when its sound is not there."""
+        out = self.work / f"say-{line['n']}.wav"
+        if not out.is_file() or line.get("voice") not in ("said", "failed"):
+            return False
+        line.pop("voice_error", None)
+        self.to_play.put((line, out))
+        return True
 
     def quiet(self):
         """Switched off: the sentences waiting, to be made or made, are not said (the one being made or said ends)."""
@@ -181,21 +213,23 @@ class Speaker:
         self.tell()
 
     def _failed(self, line: dict, error: str):
-        line["voice"], line["voice_error"] = "failed", error[:300]
+        line["voice"] = "failed"
+        line["voice_error"] = i18n.t("live.err.clone_locked") if hub_access.refused(error) else error[:300]     # what to do, not its message
         log.warning("live: the sentence #%s (%s) not said: %s", line.get("n"), self.who, error)
         self.tell()
 
     def _make(self):
         while (line := self.to_make.get()) is not None:
-            ref, ref_text = (self._reference() or (None, "")) if self.clone else (None, "")
-            if self.clone and ref is None:
+            clone = self.clone                           # `use` may change it meanwhile
+            ref, ref_text = (self._reference() or (None, "")) if clone else (None, "")
+            if clone and ref is None:
                 self._failed(line, "no recording of the voice yet")
                 continue
             out = self.work / f"say-{line['n']}.wav"
             began = time.time()
             behind = max(began + MAKE_S, self.free_at) - float(line.get("t_end") or began)
             speed = speed_for(behind)
-            answer = self.voice.say(line["translated"], line["target"], self.name, ref, ref_text, out, speed=speed)
+            answer = self.voice.say(line["translated"], line["target"], self.name if clone else "neutral", ref, ref_text, out, speed=speed)
             if not answer.get("ok"):
                 self._failed(line, str(answer.get("error") or "no voice"))
                 continue

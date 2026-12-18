@@ -31,6 +31,10 @@ The keys (a layer may hold only some of them):
   the videos).
 - `audio_text`: a sound gets the plain text of each language too (`<name>.<language>.txt`, next to its subtitles).
 - `dub_language`: language of the dubbed voice, one of the languages translated ("" = the first one).
+- `clone`: the dubbing clones the voices of the videos: the user says they have the agreement of the people heard
+  (a voice is personal data). Not ticked, the default: one neutral voice says the translation. A video may choose
+  otherwise than its project.
+- `dub_engine`: the voice engine that dubs this project, one of Settings › Voice ("": the one of the settings).
 - `max_height`: maximum height of a download (1080…).
 - `audio`: audio tracks of the site to download, by language (None: the site's default one, the original).
 - `site_subtitles`: subtitles of the site to download, [{language, auto}] (auto: automatic, in the spoken language).
@@ -56,7 +60,7 @@ def defaults(cfg: dict) -> dict:
             "output_dir": cfg.get("output_dir") or "", "pause": None, "review": "", "review_engine": "", "review_auto": False,
             "spend_agreed": False, "stop": "translation", "replace": False, "mkv": None, "dub_language": "", "order": "steps",
             "max_height": (cfg.get("youtube") or {}).get("max_height"), "redo": False, "audio": None, "site_subtitles": [],
-            "audio_output": "m4a", "audio_text": True}
+            "audio_output": "m4a", "audio_text": True, "clone": False, "dub_engine": ""}
 
 
 def starting(cfg: dict) -> dict:
@@ -72,10 +76,10 @@ def starting(cfg: dict) -> dict:
     return {k: v for k, v in chosen.items() if v is not None}
 
 
-ITEM_KEYS = {"language", "languages", "max_height", "audio", "site_subtitles", "dub_language",   # what a video may choose for itself
+ITEM_KEYS = {"language", "languages", "max_height", "audio", "site_subtitles", "dub_language", "clone",   # what a video may choose for itself
              "transcription", "translator", "mkv", "replace", "review", "audio_output"}      # review: "none", "names" or "full" for this video
 PROJECT_KEYS = ITEM_KEYS | {"transcription", "translator", "pause", "review", "review_engine", "review_auto", "spend_agreed", "replace",
-                            "destination", "mkv", "order", "audio_text"}
+                            "destination", "mkv", "order", "audio_text", "dub_engine"}
 ORDERS = ("steps", "videos")
 
 

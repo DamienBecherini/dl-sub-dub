@@ -1,7 +1,9 @@
-"""Transcription server started on this PC on demand ("transcriptions" entry with a `command`)."""
+"""A server started on this PC on demand: a "transcriptions" entry with a `command`, or a "translators" one (the Around the
+table tab: a local model started with the listening, stopped with it)."""
 import atexit
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -9,7 +11,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import i18n, transcription
+from . import heat, i18n, transcription
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 STARTUP_FAILURE_CODE = 3                # uvicorn: listening on the port failed
@@ -19,10 +21,16 @@ class LocalServerError(Exception):
     pass
 
 
+def _ready(d) -> bool:
+    """What /health says: {"state": "ready"} (transcription), {"status": "ok"} (llama.cpp and the like; "loaded": false
+    while their model is not)."""
+    return transcription.health_state(d) == "ready" or (isinstance(d, dict) and d.get("status") == "ok" and d.get("loaded") is not False)
+
+
 def _responds(url: str) -> bool:
     try:
         with urllib.request.urlopen(url.rstrip("/") + "/health", timeout=2) as r:
-            return transcription.health_state(json.loads(r.read() or b"{}")) == "ready"
+            return _ready(json.loads(r.read() or b"{}"))
     except (OSError, ValueError):
         return False
 
@@ -56,7 +64,11 @@ class LocalServer:
         self.command = m["command"]
         self.cwd = m.get("cwd") or None
         self.process: subprocess.Popen | None = None
-        self.log_file = Path(os.environ.get("TEMP", ".")) / "local-transcription.log"
+        self.watch_heat = bool(m.get("type"))       # a translation model: it loads the graphics card for as long as it runs
+        self.guard: heat.Guard | None = None
+        self.too_hot: tuple[str, float] | None = None       # why it was stopped for the heat of the card, and when
+        name = f"local-{re.sub(r'[^A-Za-z0-9_-]', '-', str(m.get('id')))}" if m.get("type") else "local-transcription"   # a translator has a type
+        self.log_file = Path(os.environ.get("TEMP", ".")) / f"{name}.log"
 
     @classmethod
     def for_engine(cls, m: dict) -> "LocalServer":
@@ -93,6 +105,10 @@ class LocalServer:
         """Returns True if it had to be started."""
         if _responds(self.url):
             return False
+        if self.too_hot:
+            if time.time() - self.too_hot[1] < heat.COOL_S:                   # stopped for the heat: the card cools first
+                raise LocalServerError(self.too_hot[0])
+            self.too_hot = None                                               # cooled: what fails from here is not the heat
         if not self.running_here():
             log(i18n.t("log.local_server_starting", url=self.url))
             out = open(self.log_file, "ab")
@@ -100,6 +116,9 @@ class LocalServer:
                                             creationflags=_NO_WINDOW)
             out.close()
             atexit.register(self.stop)
+            if self.watch_heat:
+                self._unwatch()                                               # the one of a run that died by itself
+                self.guard = heat.Guard(self._overheated, alive=self.running_here).start()
         start = time.time()
         while time.time() - start < wait_s:
             if _responds(self.url):
@@ -113,7 +132,18 @@ class LocalServer:
             time.sleep(1)
         raise LocalServerError(i18n.t("err.local_server_timeout"))
 
+    def _overheated(self, temperature: int, margin: int):
+        """The card is at its limit under this model: stopped, and the reason kept for whoever asks it next."""
+        self.too_hot = (i18n.t("err.card_too_hot", temp=temperature, margin=max(margin, 0)), time.time())
+        self.stop()
+
+    def _unwatch(self):
+        if self.guard:
+            self.guard.end()
+            self.guard = None
+
     def stop(self):
+        self._unwatch()
         if self.running_here():
             p = self.process
             try:

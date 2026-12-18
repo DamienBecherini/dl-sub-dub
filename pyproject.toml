@@ -1,13 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]   # the licence as an SPDX expression (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "dl-sub-dub"
-description = "Download, subtitle, translate and dub videos and audio (a web address, a file or a folder): self-hosted transcription, translation by a local or remote LLM, timed .srt and .vtt files, optional dubbing."
+description = "Understand, and be understood, in a language you do not speak: videos subtitled, translated and dubbed, a face-to-face conversation, people around a table, video calls. On your machine."
 readme = "README.md"
-license = { file = "LICENSE" }
-requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
 dynamic = ["version"]
 dependencies = []
 
@@ -17,6 +18,7 @@ app = ["pywebview>=5", "pywin32; sys_platform == 'win32'"]   # python -m subtitl
 dev = ["pytest", "ruff", "hypothesis"]
 ui = ["playwright"]             # the tests of the page in a real browser (tests/test_page_*.py), skipped without it
 live = ["soundcard>=0.4", "pywebrtc-audio>=0.2", "soxr>=0.5", "pycaw>=20240316; sys_platform == 'win32'"]   # the tab Video calls and listening: the sound of the computer, the others taken out of your microphone, their translated voice taken out of the listening of the headset (soxr), the video call lowered while it speaks (docs/video-calls.md)
+table = ["soundcard>=0.4", "onnxruntime>=1.20"]   # the tab Around the table: the microphone, the print of each voice (who speaks is told by an environment of its own, [table.speakers])
 overlay = ["PySide6-Essentials>=6.8"]   # « Subtitles on top » of the tab Video calls and listening as a window one can see through (subtitles/overlay.py)
 
 [project.scripts]
@@ -31,7 +33,7 @@ version = { attr = "subtitles.__version__" }
 include = ["subtitles*"]
 
 [tool.setuptools.package-data]
-subtitles = ["config.toml", "locales/*.json", "icons/*", "function_words/*.txt"]
+subtitles = ["config.toml", "models.toml", "models-constraints.txt", "locales/*.json", "icons/*", "function_words/*.txt"]
 "subtitles.web" = ["static/*", "static/v2/*", "static/vendor/*"]
 
 [tool.pytest.ini_options]
@@ -39,7 +41,7 @@ testpaths = ["tests"]
 addopts = "-ra"          # summary of every failure, error and skip (test name and reason) at the end of the run
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py312"
 line-length = 160
 
 [tool.ruff.lint]

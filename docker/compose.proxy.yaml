@@ -2,6 +2,9 @@
 # (docs/phone.md, steps 3 to 5: Caddy with Authelia, a VPN). The service accepts that proxy alone: « proxies » of the
 # settings is the address the service sees it come from.
 #
+# The port is published on this machine only (127.0.0.1): the proxy runs here too. A proxy on another machine:
+# CONVERSATION_BIND in .env, and a firewall that lets the proxy alone reach the port (README.md, "The port").
+#
 #   mkdir -p data/config/subtitles && cp config.proxy.json data/config/subtitles/config.json     then edit it
 #   cp .env.example .env && chmod 600 .env                                                       then fill it
 #   docker compose -f compose.proxy.yaml up -d --build
@@ -15,7 +18,7 @@ services:
     image: dl-sub-dub:local
     restart: unless-stopped
     ports:
-      - "${CONVERSATION_BIND:-0.0.0.0}:${CONVERSATION_PORT:-4420}:4420"
+      - "${CONVERSATION_BIND:-127.0.0.1}:${CONVERSATION_PORT:-4420}:4420"
     user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
     environment:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

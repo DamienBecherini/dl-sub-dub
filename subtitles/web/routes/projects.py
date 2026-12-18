@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from ... import config, i18n, media, source, steps
+from ... import config, i18n, media, source, steps, tracks
 from ...project import Stage, sources
 from ...project import settings as project_settings
 from .. import last_project, service
@@ -363,6 +363,8 @@ def item_subtitles(req, id, item):
     translation of these subtitles in that language."""
     _project(id)
     wanted = (req.arg("language") or "").strip().lower()
+    if wanted and not tracks.is_language(wanted):          # it names the file of the translation kept
+        raise RequestError(400, i18n.t("err.language_code", code=wanted[:60]))
     r = service.manager.projects.subtitles_of(id, item, wanted)
     if r is None:
         raise not_found()

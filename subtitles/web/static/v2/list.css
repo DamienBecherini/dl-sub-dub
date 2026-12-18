@@ -45,6 +45,8 @@
   &.address { border-color: var(--accent); color: var(--accent); }
   &.missing { border-color: var(--error-text); color: var(--error-text); }   /* the file is no longer on the disk */
   &.next-run { border-style: dashed; color: var(--text); }                   /* added during a run: waits for the next one */
+  &.voice-cloned { border-color: var(--ok); color: var(--ok-text); }         /* the voice its dubbing will have */
+  &.voice-neutral { border-color: var(--attention-border); color: var(--text); }
 }
 .fold { border: 0; background: none; padding: 0; width: 26px; color: var(--muted); font-size: 22px; line-height: 1; }
 
